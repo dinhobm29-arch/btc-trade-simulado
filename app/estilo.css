@@ -25,6 +25,8 @@ label{display:block;font-size:13px;color:var(--tx2);margin:14px 0 6px}
 .pos{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}.pos .gr{font-size:28px;font-weight:700;line-height:1.2}.pos button{width:100%;margin-top:12px}
 .trilho{position:relative;height:6px;border-radius:3px;background:var(--cx);margin:14px 0 6px}.trilho i{position:absolute;top:-4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--tx)}
 .aviso{border:1px solid var(--warn);border-radius:12px;padding:10px 14px;color:var(--tx);font-size:14px;margin-bottom:14px}.erro{border-color:var(--down);margin:0}
+.ver{font-size:34px;font-weight:800;line-height:1.1}.larg{width:100%;margin-top:14px;background:var(--az);color:#07101c;min-height:50px}details{margin-top:12px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--tx2);font-size:14px}
+.nv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}.nv div{background:var(--cx);border-radius:10px;padding:10px;color:var(--tx)}.nv b{display:block;font-size:17px}.fx{background:var(--cx);border-radius:12px;padding:12px;margin-top:10px;color:var(--tx);font-size:14.5px}
 .bar{height:8px;border-radius:4px;background:var(--cx);position:relative;margin:4px 0 12px}.bar i{display:block;height:100%;border-radius:4px;background:var(--az)}.bar b{position:absolute;top:-3px;width:2px;height:14px;background:var(--tx)}
 form{display:flex;gap:8px}input{flex:1;background:var(--cx);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px}
 .link{background:none;color:var(--tx2);padding:0;font-weight:500;text-decoration:underline;text-underline-offset:3px}

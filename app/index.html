@@ -8,10 +8,12 @@
 <div class="linha base"><span id="preco">–</span><span id="var"></span></div></header>
 <main>
 <div id="erro" class="aviso erro" hidden></div>
-<div class="cl"><section data-a="mercado" id="sGraf"><div class="linha"><div class="seg fino" id="tempos" role="group" aria-label="Tempo gráfico"><button data-t="15m">15m</button><button data-t="1h" aria-pressed="true">1h</button><button data-t="4h">4h</button><button data-t="1d">1D</button></div><span class="s leg"><i style="background:#d28e05"></i>EMA20 <i style="background:#338ced"></i>EMA50</span></div><div id="graf"></div><div id="ohlc" class="s"></div></section>
+<div class="cl"><section data-a="mercado" id="sInd"><h2>Indicação agora</h2><div id="indicacao" class="s">Calculando…</div><button id="treinar" class="larg" hidden></button><details id="dVotos"><summary>Ver o voto das 13 ferramentas</summary><div id="votos"></div></details></section>
+<section data-a="mercado" id="sGraf"><div class="linha"><div class="seg fino" id="tempos" role="group" aria-label="Tempo gráfico"><button data-t="15m">15m</button><button data-t="1h" aria-pressed="true">1h</button><button data-t="4h">4h</button><button data-t="1d">1D</button></div><span class="s leg"><i style="background:#d28e05"></i>EMA20 <i style="background:#338ced"></i>EMA50</span></div><div id="graf"></div><div id="ohlc" class="s"></div></section>
 <section data-a="mercado" id="sLeit"><h2>Leitura do mercado</h2><div id="leitura" class="s">Carregando preços…</div></section>
 <div class="sub"><div><section data-a="robo" id="sRobo"><h2>Robô simulado</h2><div id="robo" class="s">Carregando…</div></section>
-<section data-a="robo" id="sHist"><h2>Teste no histórico real, com custos</h2><div id="hist"></div></section></div>
+<section data-a="robo" id="sRank"><h2>Ranking das estratégias</h2><div id="ranking"></div></section>
+<section data-a="robo" id="sHist"><h2>Histórico do robô, com custos</h2><div id="hist"></div></section></div>
 <div><section data-a="noticias" id="sAg"><h2>Agenda econômica</h2><div id="agenda" class="s">Carregando…</div></section>
 <section data-a="noticias" id="sNot"><h2>Notícias</h2><div id="noticias" class="s">Carregando…</div></section></div></div></div>
 <div class="cl"><section data-a="operar" id="sOper"><h2>Operar com dinheiro fictício</h2><div id="posicao"></div><button id="enc" hidden style="width:100%">Encerrar agora</button>
@@ -24,4 +26,4 @@
 </main>
 <nav aria-label="Seções"><button data-ir="mercado" aria-current="page">Mercado</button><button data-ir="operar">Operar</button><button data-ir="robo">Robô</button><button data-ir="noticias">Notícias</button></nav>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="graficos.lib.js"></script><script src="motor.js"></script><script src="leitura.js"></script><script src="conta.js"></script><script src="app.js"></script></body></html>
+<script src="graficos.lib.js"></script><script src="motor.js"></script><script src="leitura.js"></script><script src="indicacao.js"></script><script src="estrategias.js"></script><script src="conta.js"></script><script src="app.js"></script></body></html>

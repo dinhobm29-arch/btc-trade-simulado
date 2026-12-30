@@ -12,7 +12,7 @@ const MERCADOS = {
   btc: { par: 'BTCUSDT', nome: 'Bitcoin', casas: 2, casasG: 0, cfg: CFG, aberto: () => true, margem: 8200 },
   eur: { par: 'EURUSDT', nome: 'Euro/Dólar', casas: 4, casasG: 4, cfg: CFG_EUR, aberto: forexAberto, margem: 11900 } };
 const D = {}; for (const k in MERCADOS) D[k] = { velas: [], preco: null, lidos: 0 };
-let est, at = 'btc', tempo = '1h', infos = { gerado: 0, itens: [], agenda: null }, bt = {}, wsOk = 0;
+let est, at = 'btc', tempo = '1h', infos = { gerado: 0, itens: [], agenda: null }, bt = {}, cal = {}, rk = {}, wsOk = 0;
 
 function contaNova() { return { saldo: CAPITAL, pos: null, ops: [] }; }
 function carregar() {
@@ -110,7 +110,7 @@ function tique(k) {
   if (c.pos && d.sinc && M.aberto(Date.now())) { const x = verificar(c.pos, [0, p, p, p]); if (x) encerrar(k, x.preco, x.motivo); else c.pos.visto = Date.now(); }
   const bateu = est.alertas.filter(a => a.m === k && a.lado * (p - a.p) >= 0);
   if (bateu.length) { est.alertas = est.alertas.filter(a => !bateu.includes(a)); salvar(); avisar(`${M.nome} chegou a ${n(bateu[0].p, M.casas)}`); telaAlertas(); }
-  if (k === at) { telaTopo(); atualizarVela(); telaPosicao(); if (!c.pos) telaPlano(); }
+  if (k === at) { telaTopo(); telaIndicacao(); atualizarVela(); telaPosicao(); if (!c.pos) telaPlano(); }
 }
 function recalcular(k) {
   const d = D[k], M = MERCADOS[k], f = d.velas.slice(0, -1); if (f.length < AQUECIMENTO) throw Error('histórico insuficiente');
@@ -118,6 +118,10 @@ function recalcular(k) {
   if (d.id !== id) {
     const A = analisar(f), i = f.length - 1, r = simular(A, M.cfg, est.robo[k].inicio, est.robo[k].bloqueios), antes = d.robo;
     d.id = id; d.A = A; d.robo = r; d.atr = A.h1.atr[A.h1.ult[i]]; d.lados = [1, -1].map(s => avaliar(A, i, s)); d.nivel = [A.h1.max24[A.h1.ult[i]], A.h1.min24[A.h1.ult[i]]];
+    let q = i; while ((f[q][0] + M15) % HORA) q--;
+    const X = preparar(A), ia = d.ind, j = A.h1.ult[q]; d.ind = votar(A, X.T, q);
+    d.sinais = Object.fromEntries(Object.entries(ESTRATEGIAS).map(([e, x]) => [e, x[1](X, j)]));
+    if (ia && ia.lado !== d.ind.lado && d.ind.lado) avisar(`${M.nome}: indicação mudou para ${d.ind.lado > 0 ? 'COMPRA' : 'VENDA'}`);
     if (antes && r.ops.length > antes.ops.length) avisar(`Robô (${M.nome}): saiu por ${r.ops[r.ops.length-1].motivo}, ${sg(r.ops[r.ops.length-1].resultado)} USDT`);
     else if (antes && r.pendente && !antes.pendente) avisar(`Robô (${M.nome}): sinal de ${r.pendente.s > 0 ? 'compra' : 'venda'}`);
     if (k === at) { telaTudo(); }
@@ -188,6 +192,27 @@ function telaLeitura() {
   <div class="kp">${kp('Resistências', d.nv.res.map(z => f(z.p)).join(' / ') || '–')}${kp('Suportes', d.nv.sup.map(z => f(z.p)).join(' / ') || '–')}${at === 'btc' && s ? kp('Medo e ganância', `${n(s.valor)} de 100`, s.valor < 25 ? 'medo extremo' : s.valor < 45 ? 'medo' : s.valor < 56 ? 'neutro' : s.valor < 76 ? 'ganância' : 'ganância extrema') : ''}</div>
   <p class="s" style="margin:12px 0 0">Descreve o que o preço já fez. Não prevê o que ele vai fazer.${at === 'eur' ? ' Preço do euro em USDT (dólar digital) na Binance, que pode diferir um pouco do Forex das corretoras.' : ''}</p>`);
 }
+function telaIndicacao() {
+  const d = D[at], M = MERCADOS[at], x = d.ind; if (!x) return;
+  const L = x.lado || Math.sign(x.nota) || 1, f = v => n(v, M.casas), fg = v => n(v, M.casasG), fx = faixaNota(x.nota), c = cal[at]?.tab.mercado[fx + L]?.[1], rc = cal[at]?.tab.recuo[fx + L]?.[1], cone = cal[at]?.cone;
+  const dist = IND.stop * x.atr, e = d.preco, me = x.preco - L * IND.recuo * x.atr, nome = L > 0 ? 'compra' : 'venda', a = x.itens.filter(i => i[1] > 0).length, b = x.itens.filter(i => i[1] < 0).length;
+  const fechado = !M.aberto(Date.now());
+  por('#indicacao', `<div class="ver ${cor(x.lado)}">${!x.lado ? '◆ ESPERAR' : fx === 'fraca' ? (L > 0 ? '▲ COMPRA FRACA' : '▼ VENDA FRACA') : L > 0 ? '▲ COMPRAR' : '▼ VENDER'}</div>
+  <p class="txt">${x.lado ? `Sinal ${fx === 'forte' ? 'forte' : fx === 'media' ? 'médio' : 'fraco'}: ` : 'Ferramentas divididas: '}${a} das 13 ferramentas apontam compra e ${b} apontam venda.${x.lado ? '' : ` O lado com mais votos é ${nome}, mas falta concordância.`}</p>
+  ${x.lado ? `<div class="nv"><div><span class="s">Entrada agora</span><b>${f(e)}</b></div><div><span class="s">Stop</span><b class="down">${f(e - L * dist)}</b></div><div><span class="s">Alvo</span><b class="up">${f(e + L * dist * IND.alvo)}</b></div></div>
+  <div class="s">${L * (e - me) <= 0 ? `O preço já está na faixa de entrada melhor (${L > 0 ? 'abaixo' : 'acima'} de <b style="color:var(--tx)">${f(me)}</b>).</div>` : `Entrada melhor: esperar o preço ${L > 0 ? 'cair até' : 'subir até'} <b style="color:var(--tx)">${f(me)}</b>${rc ? `. Isso aconteceu em ${n(rc.entrou)}% dos casos, em até 6 horas` : ''}.</div>`}
+  ${c ? `<div class="fx"><b>Acerto real deste sinal desde 2024:</b> em ${n(c.n)} casos, ${n(c.alvo)}% chegaram ao alvo, ${n(c.stop)}% bateram no stop e o resto saiu após 24 horas. ${Math.abs(c.r) < .005 ? 'Na média, não ganhou nem perdeu, já com custos. ⚠ Use para treinar.' : c.r < 0 ? `Na média, perdeu ${n(-100 * c.r)}% do valor arriscado, já com custos. ⚠ Use para treinar.` : `Na média, ganhou ${n(100 * c.r)}% do valor arriscado, já com custos.`}</div>` : ''}` : ''}
+  ${cone && !fechado ? `<div class="fx"><b>Projeção do preço</b> (cerca de 8 em cada 10 vezes fica nesta faixa)<br>Próximas 4 horas: ${fg(x.preco + cone[4].lo * x.atr)} a ${fg(x.preco + cone[4].hi * x.atr)}<br>Próximas 24 horas: ${fg(x.preco + cone[24].lo * x.atr)} a ${fg(x.preco + cone[24].hi * x.atr)}</div>` : ''}
+  <div class="s" style="margin-top:10px">${fechado ? 'Mercado fechado. ' : ''}Calculado no fechamento das ${new Date(x.t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}, atualiza a cada hora.</div>`);
+  const t = $('#treinar'); t.hidden = !x.lado || fechado || !!est.conta[at].pos; t.textContent = `Treinar esta ${nome} com dinheiro fictício`;
+  por('#votos', x.itens.map(i => `<div class="it"><span>${i[0]}</span><span class="${cor(i[1])}">${i[1] > 0 ? '▲ Compra' : i[1] < 0 ? '▼ Venda' : '◆ Neutro'}</span></div>`).join(''));
+}
+function telaRanking() {
+  const r = rk[at], s = D[at].sinais || {}; if (!r) return por('#ranking', '');
+  const vistos = new Set(), m = r.filter(x => !vistos.has(x.id) && vistos.add(x.id)), ok = r.filter(x => x.ok).length, p = x => `<b class="${cor(x.r)}">${sg(100 * x.r, 1)}%</b>`;
+  por('#ranking', `<div class="aviso">${ok ? `${ok} de ${r.length} combinações ficaram positivas nos dois períodos. Ainda pode ser sorte.` : `⚠ <b>Nenhuma das ${r.length} combinações lucrou nos dois períodos</b>, com custos. A primeira do ranking é a menos ruim, não uma vencedora.`}</div>
+  <p class="s">Resultado médio por operação, em % do valor arriscado. Cada estratégia aparece com sua melhor forma de saída.</p>${m.map((x, i) => `<div class="it"><span>${i + 1}. ${ESTRATEGIAS[x.id][0]}<br><span class="s">${SAIDAS[x.saida].nome} · ${n(x.total.n)} operações · acerto ${n(x.total.acerto)}%${s[x.id] ? ` · <b style="color:var(--tx)">sinal agora: ${s[x.id] > 0 ? '▲ compra' : '▼ venda'}</b>` : ''}</span></span><span>${p(x.total)}<br><span class="s">até 2023 ${sg(100 * x.ajuste.r, 1)}<br>desde 2024 ${sg(100 * x.teste.r, 1)}</span></span></div>`).join('')}`);
+}
 function telaPlano() {
   const d = D[at], M = MERCADOS[at], c = est.conta[at]; if (!d.A) return;
   const [a, b] = [1, -1].map(lado => planejar(d.preco, d.atr, c.saldo, { ...est.op, lado }, M.cfg)), f = x => n(x, M.casas);
@@ -230,7 +255,7 @@ function telaNoticias() {
   por('#agenda', ag.length ? ag.map(e => `<div class="it"><span>${e.impacto === 'alto' ? '⚠ ' : ''}${esc(e.nome)}<br><span class="s">${esc(e.moeda)}${e.previsao ? ` · previsão ${esc(e.previsao)}` : ''}${e.anterior ? ` · anterior ${esc(e.anterior)}` : ''}</span></span><span class="s">${hora(e.t)}</span></div>`).join('') + '<p class="s">⚠ alto impacto: o robô não abre operações 1 hora antes e depois.</p>' : infos.agenda ? 'Nenhum evento importante de Estados Unidos ou zona do euro no restante desta semana.' : 'Agenda indisponível no momento.');
   por('#noticias', it.length ? `${velho ? '⚠ Desatualizadas. ' : ''}Coletadas ${hora(infos.gerado)}` + it.map(x => `<div class="it"><span><a href="${/^https:\/\//.test(x.link) ? esc(x.link) : '#'}" target="_blank" rel="noopener noreferrer">${esc(x.titulo)}</a><br><span class="s">${esc(x.fonte)} · ${hora(x.t)}${x.tom !== 'neutra' ? ' · ' + esc(x.tom) : ''}${x.impacto === 'alto' ? ' · ⚠ alto impacto' : ''}</span></span></div>`).join('') : 'Nenhuma notícia disponível no momento.');
 }
-function telaTudo() { telaTopo(); telaLeitura(); grafico(); telaOperar(); telaRobo(); telaHist(); telaNoticias(); }
+function telaTudo() { telaTopo(); telaIndicacao(); telaRanking(); telaLeitura(); grafico(); telaOperar(); telaRobo(); telaHist(); telaNoticias(); }
 
 async function lerInfos() {
   try {
@@ -244,11 +269,13 @@ async function lerInfos() {
     salvar(); telaNoticias(); if (D[at].A) telaLeitura();
   } catch (e) { console.error(e); }
 }
+function opcoes() { $$('.op').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === est.op[g.dataset.k]))); }
 function escolher(sel, attr, v) { $$(sel).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === String(v))); }
 $('#mercados').onclick = e => { const k = e.target.dataset.m; if (!k || k === at) return; at = k; escolher('#mercados button', 'm', k); $('#iAlerta').value = ''; erroTela(); if (D[k].A) telaTudo(); else { $('#preco').textContent = '–'; $('#var').textContent = ''; ciclo(k); } };
 $('#tempos').onclick = e => { const t = e.target.dataset.t; if (!t) return; tempo = t; escolher('#tempos button', 't', t); grafico(); };
 $$('.op').forEach(g => g.onclick = e => { const v = e.target.dataset.v; if (!v) return; est.op[g.dataset.k] = +v; salvar(); g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.target)); telaPlano(); });
 $('#enc').onclick = () => { if (est.conta[at].pos && MERCADOS[at].aberto(Date.now())) encerrar(at, D[at].preco, 'manual'); };
+$('#treinar').onclick = () => { est.op.stop = IND.stop; est.op.alvo = IND.alvo; opcoes(); const l = D[at].ind.lado; $('nav [data-ir=operar]').click(); if (l) abrir(l); };
 $('#comprar').onclick = () => abrir(1); $('#vender').onclick = () => abrir(-1);
 $('#fAlerta').onsubmit = e => { e.preventDefault(); const s = $('#iAlerta').value.trim(), p = +(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : at === 'btc' ? s.replace(/\.(?=\d{3}(\D|$))/g, '') : s), at0 = D[at].preco;
   if (!at0 || !(p > at0 * .5 && p < at0 * 2)) return avisar('Digite um preço próximo do atual'); est.alertas.push({ m: at, p, lado: p >= at0 ? 1 : -1 }); salvar(); $('#iAlerta').value = ''; telaAlertas(); avisar('Alerta criado em ' + n(p, MERCADOS[at].casas)); };
@@ -260,8 +287,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 
 (async () => {
   est = carregar(); salvar(); criarGrafico();
-  $$('.op').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === est.op[g.dataset.k])));
-  try { bt = await (await fetch('backtest.json')).json(); } catch {}
+  opcoes();
+  [bt, cal, rk] = await Promise.all(['backtest', 'calibragem', 'ranking'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
   await lerInfos(); conectar(); await ciclo('btc'); ciclo('eur');
   setInterval(() => { if (document.hidden) return; for (const k in D) if (Date.now() - wsOk > 20000 || !D[k].A || D[k].erro) ciclo(k); telaTopo(); salvar(); }, 15000);
   setInterval(lerInfos, 600000);

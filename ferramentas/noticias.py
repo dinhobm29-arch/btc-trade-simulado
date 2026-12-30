@@ -12,8 +12,9 @@ FONTES = [
     ("Cointelegraph Brasil", "https://br.cointelegraph.com/rss", "btc", None),
     ("Livecoins", "https://livecoins.com.br/feed/", "btc", None),
     ("Portal do Bitcoin", "https://portaldobitcoin.uol.com.br/feed/", "btc", None),
-    ("Cointelegraph", "https://cointelegraph.com/rss", "btc", None),
-    ("InfoMoney", "https://www.infomoney.com.br/mercados/feed/", "eur", MACRO),
+    ("InfoMoney", "https://www.infomoney.com.br/feed/", "eur", MACRO),
+    ("Investing.com Brasil", "https://br.investing.com/rss/news_1.rss", "eur", None),
+    ("Agência Brasil", "https://agenciabrasil.ebc.com.br/rss/economia/feed.xml", "eur", MACRO),
     ("Banco Central Europeu", "https://www.ecb.europa.eu/rss/press.html", "eur", None),
     ("Federal Reserve", "https://www.federalreserve.gov/feeds/press_monetary.xml", None, None),
 ]
