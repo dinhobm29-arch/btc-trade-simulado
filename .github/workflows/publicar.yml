@@ -19,6 +19,8 @@ jobs:
       url: ${{ steps.d.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Conferir o código
+        run: for f in app/*.js ferramentas/*.js; do node --check "$f" || exit 1; done
       - run: python3 ferramentas/coletar.py
       - name: Avisar sinais de entrada
         continue-on-error: true
