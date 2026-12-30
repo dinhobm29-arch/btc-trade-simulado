@@ -25,16 +25,27 @@ function guardarCambio() { // fixa em reais o que foi encerrado em dólar digita
   if (!cambio()) return; est.fx = cambio();
   for (const k in MERCADOS) for (const o of est.conta[k].ops) if (o.rs == null) o.rs = o.resultado * fx(MERCADOS[k]);
 }
+const ANTES = CHAVE + '-antes';
+// Zera carteira, robôs, teste e agente, e já liga os dois automáticos. Guarda o que havia para dar para voltar.
+function recomecar(e) {
+  const t = Date.now(); localStorage.setItem(ANTES, JSON.stringify(e)); // se não conseguir guardar, não zera
+  Object.assign(e, { capital: CAPITAL, ultima: null, conta: {}, robo: {}, zerado: t,
+    auto: { inicio: t, fim: t + 30 * 86400000, modo: 'fixo', capital: CAPITAL, risco: 1, mercados: [...GRUPOS[0][1]], ops: [] },
+    agente: { inicio: t, capital: CAPITAL, risco: .5, fx: {} } });
+  for (const k in MERCADOS) { e.conta[k] = contaNova(); e.robo[k] = { inicio: t, bloqueios: [] }; }
+}
+let zerou = false;
 function carregar() {
   let e = null, v1 = null;
   try { e = JSON.parse(localStorage.getItem(CHAVE)); v1 = JSON.parse(localStorage.getItem('btc-trade-1')); } catch {}
-  e = e || { visto: {}, robo: {}, conta: {}, alertas: [], op: { risco: 1, stop: 1.5, alvo: 2 } };
+  const havia = !!e; e = e || { visto: {}, robo: {}, conta: {}, alertas: [], op: { risco: 1, stop: 1.5, alvo: 2 } };
   e.capital = e.capital || CAPITAL; e.sino = e.sino || {}; e.visto = e.visto || {}; e.saiu = e.saiu || {};
   for (const k in MERCADOS) {
     e.conta[k] = e.conta[k] || contaNova();
     e.robo[k] = e.robo[k] || (k === 'btc' && v1 ? { inicio: v1.inicio, bloqueios: v1.bloqueios } : { inicio: Date.now(), bloqueios: [] });
   }
-  return e;
+  if (havia && !e.zerado) try { recomecar(e); zerou = true; } catch (x) { console.error(x); } // pedido do dono do app: recomeço único de quem já usava
+  e.zerado = e.zerado || Date.now(); return e;
 }
 function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(est)); } catch {} }
 
@@ -533,6 +544,9 @@ $('#autoNovo').onchange = e => { if (e.target.id === 'aCap') opAuto.cap = +e.tar
 $('#autoIr').onclick = () => { const t = Date.now(); est.auto = { inicio: t, fim: t + opAuto.dias * DIA, modo: modoAuto(), capital: opAuto.cap, risco: opAuto.risco, mercados: [...QUAIS[opAuto.quais][1]], ops: [] }; antesAuto = null; salvar(); telaAuto(); scrollTo(0, 0); avisar('Teste automático ligado, com dinheiro fictício'); };
 $('#autoParar').onclick = e => { const b = e.target, novo = b.dataset.f === 'novo'; if (!b._c) { b._c = 1; b.textContent = novo ? 'Toque de novo: apaga este resultado' : 'Toque de novo para encerrar'; setTimeout(() => { b._c = 0; telaAuto(); }, 5000); return; }
   b._c = 0; if (novo) { est.auto = null; telaPrevia.id = null; } else { const t = Date.now(); est.auto.ops.push(...vivasAuto(est.auto).map(o => o.fim ? o : { ...o, fim: t, saida: D[o.k].preco, motivo: 'manual' })); est.auto.parado = t; } salvar(); telaAuto(); scrollTo(0, 0); };
+$('#zeraTudo').onclick = e => { const b = e.target; if (!b._c) { b._c = 1; b.textContent = 'Toque de novo para zerar'; setTimeout(() => { b._c = 0; b.textContent = 'Zerar tudo e recomeçar'; }, 6000); return; }
+  try { recomecar(est); } catch { return avisar('Não consegui guardar uma cópia. Nada foi zerado.'); } salvar(); location.reload(); };
+$('#voltaTudo').onclick = () => { const a = localStorage.getItem(ANTES); if (!a) return; const agora = JSON.stringify(est); est = { ...JSON.parse(a), zerado: Date.now() }; localStorage.setItem(ANTES, agora); salvar(); location.reload(); };
 let instalar; // o navegador oferece a instalação quando o app ainda não está instalado
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; $('#instalar').hidden = false; $('#instTexto').hidden = true; });
 $('#instalar').onclick = async () => { if (!instalar) return; instalar.prompt(); await instalar.userChoice; instalar = null; $('#instalar').hidden = true; $('#instTexto').hidden = false; };
@@ -541,7 +555,7 @@ if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $(
 document.addEventListener('visibilitychange', () => { if (document.hidden) return salvar(); for (const k in D) D[k].sinc = false; todos(); lerInfos(); conectar(); });
 
 (async () => {
-  est = carregar(); salvar(); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
+  est = carregar(); salvar(); $('#voltaTudo').hidden = !localStorage.getItem(ANTES); if (zerou) avisar('Tudo zerado. O automático e o agente já estão ligados.'); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
   opcoes();
   [bt, cal, rk, ad, hist] = await Promise.all(['backtest', 'calibragem', 'ranking', 'adaptativo', 'profissional'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
   lerInfos(); telaSino(); await cotacoes(); conectar(); todos();
