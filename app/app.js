@@ -27,10 +27,12 @@ function guardarCambio() { // fixa em reais o que foi encerrado em dólar digita
 }
 const ANTES = CHAVE + '-antes';
 // Zera carteira, robôs, teste e agente, e já liga os dois automáticos. Guarda o que havia para dar para voltar.
+const COM_5M = Object.keys(MERCADOS).filter(k => MERCADOS[k].par); // o índice só tem preço atrasado
+const testeRapido = (t, o = {}) => ({ inicio: t, fim: t + 7 * 86400000, modo: 'rapido', capital: CAPITAL, ...LIM_RAPIDO, mercados: COM_5M, ops: [], ...o });
 function recomecar(e) {
   const t = Date.now(); localStorage.setItem(ANTES, JSON.stringify(e)); // se não conseguir guardar, não zera
   Object.assign(e, { capital: CAPITAL, ultima: null, conta: {}, robo: {}, zerado: t,
-    auto: { inicio: t, fim: t + 30 * 86400000, modo: 'fixo', capital: CAPITAL, risco: .5, mercados: Object.keys(MERCADOS), ops: [] }, modo: 'fixo',
+    auto: testeRapido(t), modo: 'fixo', rapido: 1,
     agente: { inicio: t, capital: CAPITAL, risco: .5, fx: {} } });
   for (const k in MERCADOS) { e.conta[k] = contaNova(); e.robo[k] = { inicio: t, bloqueios: [] }; }
 }
@@ -45,9 +47,10 @@ function carregar() {
     e.robo[k] = e.robo[k] || (k === 'btc' && v1 ? { inicio: v1.inicio, bloqueios: v1.bloqueios } : { inicio: Date.now(), bloqueios: [] });
   }
   if (havia && !e.zerado) try { recomecar(e); zerou = true; } catch (x) { console.error(x); } // pedido do dono do app: recomeço único de quem já usava
-  const a = e.auto; if (a && !a.parado && a.inicio === e.zerado && a.mercados.length < 15) { // 1ª versão do recomeço só ligava a B3
+  const a = e.auto; if (a && !a.parado && a.inicio === e.zerado && a.modo !== 'rapido' && a.mercados.length < 15) { // 1ª versão do recomeço só ligava a B3
     a.mercados = Object.keys(MERCADOS); e.modo = a.modo; if (!a.ops.length) { a.risco = .5; a.inicio = e.zerado = Date.now(); a.fim = a.inicio + 30 * 86400000; } zerou = true; }
-  e.zerado = e.zerado || Date.now(); return e;
+  if (!e.rapido && e.auto && !e.auto.parado) { e.autoAntes = e.auto; e.auto = testeRapido(Date.now()); zerou = true; } // pedido do dono do app: testar entradas curtas
+  e.rapido = 1; e.zerado = e.zerado || Date.now(); return e;
 }
 function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(est)); } catch {} }
 
@@ -269,15 +272,16 @@ function telaInicio() {
   luzes(); telaAuto(); telaAgente(); por('#lista', listaMercados());
 }
 const totais = ops => ({ g: ops.reduce((a, o) => a + Math.max(0, o.resultado), 0), p: ops.reduce((a, o) => a + Math.min(0, o.resultado), 0), n: ops.length });
-const linhaMercado = k => { const M = MERCADOS[k], d = D[k], g = d.seg, p = est.conta[k].pos, au = rodando(k), oa = au && opDoAuto(k, g?.op), viva = oa && !oa.fim;
+const linhaMercado = k => { const M = MERCADOS[k], d = D[k], g = d.seg, p = est.conta[k].pos, au = rodando(k), oa = au && opDoAuto(k, g?.op), viva = oa && !oa.fim; const lv = viva ? oa.lado : 0;
   if (!d.preco) return `<button class="mer" data-k="${k}"><b>${M.nome}</b><span></span><span class="s dir">${d.erro ? 'Sem conexão' : 'Carregando…'}</span></button>`;
   const { x, v } = variacao(k), hi = Math.max(...v), lo = Math.min(...v), pts = v.map((y, i) => `${(i / Math.max(1, v.length - 1) * 70 + 1).toFixed(1)} ${(31 - (y - lo) / (hi - lo || 1) * 28).toFixed(1)}`).join('L'), L = g?.op?.lado;
-  const tx = !M.aberto(Date.now()) ? 'Fechado' : !g ? 'Analisando…' : au ? (viva ? (L > 0 ? '▲ Comprado' : '▼ Vendido') : 'Aguardando sinal') : g.fase === 'entrar' ? (L > 0 ? '▲ Compre agora' : '▼ Venda agora') : g.fase === 'segurar' ? '● Segure' : g.fase === 'sair' ? '■ Saia agora' : 'Aguarde';
-  return `<button class="mer" data-k="${k}"><span><b>${M.nome}</b><br><span class="pil ${au ? (viva ? 'entrar' : '') : g?.fase || ''} ${L < 0 ? 'v' : ''}">${tx}</span>${viva ? `<br><span class="s">Automático: <span class="${cor(oa.resultado)}">${reais(oa.resultado)}</span></span>` : ''}${p ? `<br><span class="s">Sua ${p.lado > 0 ? 'compra' : 'venda'}: <span class="${cor(aberto(k))}">${reais(aberto(k))}</span></span>` : ''}</span>${v.length ? `<svg viewBox="0 0 72 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${pts}" fill="none" stroke="${x < 0 ? '#f0616d' : '#00b894'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>` : '<span></span>'}<span class="dir"><b>${n(d.preco, M.casas)}</b><br><span class="${cor(x)}">${sg(x)}%</span></span></button>`; };
+  const tx = !M.aberto(Date.now()) ? 'Fechado' : !g && !(au && est.auto.modo === 'rapido') ? 'Analisando…' : au ? (viva ? (lv > 0 ? '▲ Comprado' : '▼ Vendido') : 'Aguardando sinal') : g.fase === 'entrar' ? (L > 0 ? '▲ Compre agora' : '▼ Venda agora') : g.fase === 'segurar' ? '● Segure' : g.fase === 'sair' ? '■ Saia agora' : 'Aguarde';
+  return `<button class="mer" data-k="${k}"><span><b>${M.nome}</b><br><span class="pil ${au ? (viva ? 'entrar' : '') : g?.fase || ''} ${(au ? lv : L) < 0 ? 'v' : ''}">${tx}</span>${viva ? `<br><span class="s">Automático: <span class="${cor(oa.resultado)}">${reais(oa.resultado)}</span></span>` : ''}${p ? `<br><span class="s">Sua ${p.lado > 0 ? 'compra' : 'venda'}: <span class="${cor(aberto(k))}">${reais(aberto(k))}</span></span>` : ''}</span>${v.length ? `<svg viewBox="0 0 72 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${pts}" fill="none" stroke="${x < 0 ? '#f0616d' : '#00b894'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>` : '<span></span>'}<span class="dir"><b>${n(d.preco, M.casas)}</b><br><span class="${cor(x)}">${sg(x)}%</span></span></button>`; };
 const listaMercados = () => GRUPOS.map(([t, ks]) => `<h3 class="gru">${t}</h3>${ks.map(linhaMercado).join('')}`).join('');
 let demo = null;
+function painelRapido(k) { const o = prontoRapido(est.auto) && opDoAuto(k); return o ? { fase: 'segurar', op: o } : { fase: 'aguardar' }; }
 function telaSinal() { // painel fixo, igual em todas as abas
-  const d = D[at], M = MERCADOS[at], f = v => n(v, M.casas), hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), g = demo || d.seg, b = $('#treinar');
+  const d = D[at], M = MERCADOS[at], f = v => n(v, M.casas), hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), rap = !demo && est.auto?.modo === 'rapido' && rodando(at), g = demo || (rap ? painelRapido(at) : d.seg), b = $('#treinar');
   if (!g) { b.hidden = true; return por('#sinal', '<div class="ent"><div class="ver">Calculando…</div></div>'); }
   const { fase, op } = g, L = op?.lado, agora = Date.now(), pos = est.conta[at].pos;
   const niveis3 = () => `<div class="nv"><div><span class="s">Entrada</span><b>${f(op.entrada)}</b></div><div><span class="s">Stop (perda)</span><b class="down">${f(op.stop)}</b></div><div><span class="s">Alvo (ganho)</span><b class="up">${semAlvo(op) ? 'Sem alvo' : f(op.alvo)}</b></div></div><div class="regra"><b>Quando sair:</b> no stop${semAlvo(op) ? '' : ', no alvo'} ou às ${hm(op.ate)}${diaDe(op.ate) !== diaDe(op.t) ? ' de ' + hora(op.ate).slice(0, 5) : ''}, o que vier primeiro.</div>`;
@@ -288,13 +292,14 @@ function telaSinal() { // painel fixo, igual em todas as abas
   else if (fase === 'entrar') h = `<div class="ent ${L > 0 ? 'cpr' : 'vnd'}"><div class="ver">${L > 0 ? '▲ COMPRE AGORA' : '▼ VENDA AGORA'}</div><div>Sinal das ${hm(op.t)}, vale até ${hm(op.t + VALIDADE(M))}</div></div>${niveis3()}`;
   else if (fase === 'segurar') { const r = 100 * L * (d.preco / op.entrada - 1); h = `<div class="ent seg2"><div class="ver">● SEGURE A ${L > 0 ? 'COMPRA' : 'VENDA'}</div><div>Sinal das ${hm(op.t)}, agora em <b>${sg(r)}%</b>. Se não entrou, não entre mais: espere o próximo.</div></div>${niveis3()}`; }
   else if (fase === 'sair') h = `<div class="ent sai"><div class="ver">■ SAIA AGORA</div><div>${op.motivo === 'stop' ? `O preço bateu no stop (${f(op.stop)}). Saia para a perda não aumentar.` : op.motivo === 'alvo' ? `O preço chegou ao alvo (${f(op.alvo)}). Hora de realizar o ganho.` : `Encerre a ${L > 0 ? 'compra' : 'venda'} até ${hm(op.ate)}: acabou o prazo da operação.`}</div></div>`;
+  else if (rap) h = `<div class="ent"><div class="ver">◆ AGUARDE</div><div>${!prontoRapido(est.auto) ? 'Lendo os preços de 5 minutos…' : M.aberto(agora) && M.entrar(agora) ? `Sem entrada agora. Próxima análise: <b>${hm(Math.ceil(agora / M5) * M5)}</b>. O automático entra sozinho.` : 'Fora do horário de entrada deste mercado.'}</div></div>`;
   else {
     const p = proximaAnalise(M, agora), min = p && Math.ceil((p - agora) / 60000), ps = d.ent.passado.filter(o => o.t > agora - 30 * 86400000).length;
     const hs = [...Array(24).keys()].map(x => x * HORA).filter(M.entrar), jan = hs.length < 24 ? ` Entradas só das ${hm(hs[0])} às ${hm(hs[hs.length-1])}.` : '';
     h = `<div class="ent"><div class="ver">◆ AGUARDE</div><div>${auto ? 'Sem sinal agora. O automático entra sozinho quando aparecer.' : 'Não entre agora.'}${p ? ` Próxima análise: <b>${min < 720 ? `${hm(p)}, em ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + min % 60 + ' min'}` : hora(p)}</b>.` : ''}${jan}<br>Este mercado deu ${ps} ${ps === 1 ? 'sinal' : 'sinais'} nos últimos 30 dias.</div></div>`;
   }
   por('#sinal', (demo ? '<div class="aviso">EXEMPLO: não é um sinal real</div>' : '') + h + (!M.par && fase !== 'aguardar' ? '<div class="regra">⚠ Preço atrasado: a hora exata pode já ter passado. Só para estudo.</div>' : ''));
-  b.hidden = !!demo || auto || fase !== 'entrar' || !!pos; b.textContent = `Entrar nesta ${L > 0 ? 'compra' : 'venda'} com dinheiro fictício`; $('#exemplo').hidden = !!demo || fase !== 'aguardar';
+  b.hidden = !!demo || auto || fase !== 'entrar' || !!pos; b.textContent = `Entrar nesta ${L > 0 ? 'compra' : 'venda'} com dinheiro fictício`; $('#exemplo').hidden = !!demo || auto || fase !== 'aguardar';
   $('#semSinal').hidden = fase === 'entrar';
 }
 // Atualiza a fase do sinal e avisa quando for hora de entrar ou de sair.
@@ -353,23 +358,48 @@ function sinaisDe(k, modo) { // sinais do mercado no modo escolhido (com memóri
 const bruto = (k, o) => ({ k, t: o.t, fim: o.fim || null, lado: o.lado, entrada: o.entrada, stop: o.stop, alvo: o.alvo, saida: o.saida ?? null, liquida: o.r !== undefined, motivo: o.motivo, fx: fx(MERCADOS[k]) });
 const cabeNoTeste = (T, o, k) => o.t >= T.inicio && o.t < T.fim && !T.ops.some(x => x.k === k && o.t < x.fim);
 function anotarAuto(k) { // guarda as operações já encerradas, inclusive as de quando o app estava fechado
-  const T = est.auto; if (!T || T.parado || !T.mercados.includes(k) || !cambio()) return; const en = sinaisDe(k, T.modo); if (!en) return;
+  const T = est.auto; if (!T || T.modo === 'rapido' || T.parado || !T.mercados.includes(k) || !cambio()) return; const en = sinaisDe(k, T.modo); if (!en) return;
   const novas = en.passado.filter(o => o.motivo !== 'aberta' && cabeNoTeste(T, o, k)).map(o => bruto(k, o)); if (novas.length) { T.ops.push(...novas); salvar(); }
 }
 function vivasAuto(T) { // em andamento agora
   return T.parado ? [] : T.mercados.flatMap(k => { const en = sinaisDe(k, T.modo); if (!en || !cambio()) return []; const { op } = seguir(MERCADOS[k], en, D[k].velas, Date.now()); if (!op || op.r !== undefined || !cabeNoTeste(T, op, k)) return [];
     const x = bruto(k, op); if (x.fim && x.saida == null) x.saida = D[k].preco; return [x]; });
 }
-const contaTeste = () => contaAuto([...est.auto.ops, ...vivasAuto(est.auto)], est.auto, k => D[k].preco);
+// ---------- modo rápido (velas de 5 minutos) ----------
+const RAP = { v: {}, ops: {}, inicio: 0, lido: 0, lendo: false, erro: null, memo: null };
+async function lerRapido() { // lê sempre desde o mesmo ponto, para nunca mudar uma decisão já tomada
+  const T = est.auto; if (T?.modo !== 'rapido' || T.parado || RAP.lendo) return; RAP.lendo = true;
+  try {
+    if (RAP.inicio !== T.inicio) { RAP.v = {}; RAP.ops = {}; RAP.inicio = T.inicio; }
+    const de = Math.floor(T.inicio / M5) * M5 - 600 * M5, pares = new Map();
+    await Promise.all(T.mercados.map(async k => {
+      const M = MERCADOS[k], u = RAP.v[k]?.length ? RAP.v[k][RAP.v[k].length-1][0] : de, q = M.par + u + (M.escala || 1); if (!pares.has(q)) pares.set(q, paginas(M, u, M5, '5m'));
+      const m = new Map((RAP.v[k] || []).map(v => [v[0], v])); for (const v of await pares.get(q)) m.set(v[0], v);
+      const v = [...m.values()].sort((a, b) => a[0] - b[0]); if (T !== est.auto) return; RAP.v[k] = v; D[k].preco = v[v.length-1][4];
+      RAP.ops[k] = operarRapido(M, v, REGRA_RAPIDA(k), { desde: T.inicio, folga: FOLGA_RAPIDA }).filter(o => o.t < T.fim);
+    }));
+    RAP.lido = Date.now(); RAP.erro = null;
+  } catch (e) { console.error(e); RAP.erro = e; }
+  RAP.lendo = false; RAP.memo = null; telaInicio(); telaAuto(); telaSinal();
+}
+const prontoRapido = T => T.parado || (RAP.inicio === T.inicio && RAP.lido > 0 && T.mercados.every(k => RAP.ops[k]));
+function vivasRapido(T) {
+  if (T.parado || !prontoRapido(T) || !cambio()) return []; if (!T.cambio) { T.cambio = cambio(); salvar(); } const agora = Date.now();
+  return T.mercados.flatMap(k => RAP.ops[k].map(o => ({ ...o, k, fim: o.fim && Math.min(o.fim, agora), liquida: true, fx: MERCADOS[k].moeda === 'R$' ? 1 : T.cambio })));
+}
+const contaTeste = () => { const T = est.auto; if (T.modo !== 'rapido') return contaNormal(); if (RAP.memo?.T === T && Date.now() - RAP.memo.em < 1000) return RAP.memo.c; const c = contaAuto([...T.ops, ...vivasRapido(T)], T, k => D[k].preco); RAP.memo = { T, em: Date.now(), c }; return c; };
+const contaNormal = () => contaAuto([...est.auto.ops, ...vivasAuto(est.auto)], est.auto, k => D[k].preco);
 const opAuto = { cap: 10000, risco: 1, dias: 30, quais: 'todos', modo: null };
 const modoAuto = () => opAuto.modo || (est.modo === 'fixo' ? 'fixo' : 'auto');
-const rodando = k => { const T = est.auto; return !!T && !T.parado && Date.now() < T.fim && T.modo === (est.modo === 'fixo' ? 'fixo' : 'auto') && (!k || T.mercados.includes(k)); };
+const rodando = k => { const T = est.auto; return !!T && !T.parado && Date.now() < T.fim && (T.modo === 'rapido' || T.modo === (est.modo === 'fixo' ? 'fixo' : 'auto')) && (!k || T.mercados.includes(k)); };
 const recusaDoAuto = (k, op) => contaTeste().recusas.find(o => o.k === k && o.t === op.t)?.porque || 'sem saldo livre';
-function opDoAuto(k, op) { if (!op) return null; const c = contaTeste(); return c.abertas.find(o => o.k === k && o.t === op.t) || c.ops.find(o => o.k === k && o.t === op.t) || null; }
-let antesAuto = null;
+function opDoAuto(k, op) { if (est.auto.modo === 'rapido') { const c = contaTeste(); return c.abertas.find(o => o.k === k) || c.ops.findLast(o => o.k === k && Date.now() - o.fim < 2 * M5) || null; }
+  if (!op) return null; const c = contaTeste(); return c.abertas.find(o => o.k === k && o.t === op.t) || c.ops.find(o => o.k === k && o.t === op.t) || null; }
+const avisoRapido = () => { const h = rapHist?.teste; return h ? `<div class="aviso">⚠ <b>No teste com 40 dias de preços reais, este modo perdeu ${n(-h.retorno_pct, 0)}% do saldo.</b> Ele acertou ${n(h.acerto_pct)}% das operações. O ganho de cada entrada curta é pequeno e o custo leva quase tudo. Use só para aprender.</div>` : ''; };
+let rapHist = null, antesAuto = null;
 function telaAuto() {
   const aba = document.body.dataset.aba, T = est.auto; if (!T) { antesAuto = null; if (aba === 'inicio') por('#cartaoAuto', '<div class="ult"><span>Nenhum teste rodando<br><span class="s">O simulador entra e sai sozinho nos sinais.</span></span><b>›</b></div>'); if (aba === 'auto') telaPrevia(); $('#autoNovo').hidden = false; $('#autoRel').hidden = true; return; }
-  const c = contaTeste(), res = c.saldo + c.aberto - T.capital, prontos = T.mercados.filter(k => D[k].A).length, tudo = T.parado || prontos === T.mercados.length, acabou = T.parado || (Date.now() >= T.fim && !c.abertas.length && tudo);
+  const c = contaTeste(), res = c.saldo + c.aberto - T.capital, rapido = T.modo === 'rapido', prontos = rapido ? (prontoRapido(T) ? T.mercados.length : 0) : T.mercados.filter(k => D[k].A).length, tudo = T.parado || prontos === T.mercados.length, acabou = T.parado || (Date.now() >= T.fim && !c.abertas.length && tudo);
   if (tudo) { const id = o => o.k + o.t, ab = new Set(c.abertas.map(id)), fe = new Set(c.ops.map(id)); // avisa só o que acontece com o app aberto
     if (antesAuto) { for (const o of c.abertas) if (!antesAuto.ab.has(id(o))) avisar(`Automático ${o.lado > 0 ? 'comprou' : 'vendeu'} ${MERCADOS[o.k].nome} a ${n(o.entrada, MERCADOS[o.k].casas)}`, 'Entrou sozinho (fictício)'); for (const o of c.ops) if (antesAuto.ab.has(id(o)) && !antesAuto.fe.has(id(o))) avisar(`Automático saiu de ${MERCADOS[o.k].nome}: ${reais(o.resultado)}`, 'Saiu sozinho (fictício)'); }
     antesAuto = { ab, fe }; }
@@ -377,11 +407,11 @@ function telaAuto() {
   if (aba === 'inicio') por('#cartaoAuto', `<div class="ult"><span>${sit}<br><span class="s">${c.ops.length} encerradas, ${c.abertas.length} abertas</span></span><b class="${cor(+res.toFixed(2))}">${reais(res)}</b></div>`);
   if (aba !== 'auto') return; $('#autoNovo').hidden = true; $('#autoRel').hidden = false;
   const t = totais(c.ops), e = estatisticas(c.ops, T.capital), ate = T.fim - T.inicio > 3000 * DIA ? 'sem prazo' : `até ${hora(T.fim)}`;
-  por('#autoTela', `<div class="s">${sit} · ${T.modo === 'fixo' ? 'Gatilho fixo' : 'Melhor do momento'} · risco de ${n(T.risco, T.risco % 1 ? 1 : 0)}% por operação<br>Começou ${hora(T.inicio)}, ${ate}</div>
-  <div class="gde ${cor(+res.toFixed(2))}" style="margin-top:8px">${reais(res)}</div><div class="s">${sg(100 * res / T.capital)}% · saldo ${reais(c.saldo + c.aberto, false)}, começou com ${reais(T.capital, false)}</div>
+  por('#autoTela', `<div class="s">${sit} · ${rapido ? 'Rápido, a cada 5 minutos' : T.modo === 'fixo' ? 'Gatilho fixo' : 'Melhor do momento'} · risco de ${n(T.risco, T.risco % 1 ? (T.risco * 10 % 1 ? 2 : 1) : 0)}% por operação<br>Começou ${hora(T.inicio)}, ${ate}</div>
+  ${rapido ? avisoRapido() : ''}<div class="gde ${cor(+res.toFixed(2))}" style="margin-top:8px">${reais(res)}</div><div class="s">${sg(100 * res / T.capital)}% · saldo ${reais(c.saldo + c.aberto, false)}, começou com ${reais(T.capital, false)}</div>
   <div class="soma"><div><span>Total ganho</span><b class="up">${reais(t.g)}</b></div><div><span>Total perdido</span><b class="down">${reais(t.p)}</b></div><div><span>Em aberto</span><b class="${cor(+c.aberto.toFixed(2))}">${reais(c.aberto)}</b></div></div>
   <div class="kp">${kp('Operações', e.n)}${kp('Acertos', e.acerto == null ? '–' : n(e.acerto) + '%')}${kp('Maior queda', e.n ? n(c.queda, 1) + '%' : '–')}</div>${curva([T.capital, ...c.ops.map(o => o.saldo)], T.capital)}
-  <p class="s">${!e.n ? 'As operações aparecem aqui assim que surgir um sinal. Pode levar algumas horas.' : e.n < 30 ? `Com menos de 30 operações, o resultado é principalmente sorte. Faltam ${30 - e.n}.` : 'Mesmo com mais de 30 operações, um período bom não garante o próximo.'}${c.puladas ? ` ${c.puladas} ${c.puladas > 1 ? 'sinais ficaram' : 'sinal ficou'} de fora, por falta de saldo livre ou por risco acima de 2% do saldo.` : ''}</p>
+  <p class="s">${!e.n ? `As operações aparecem aqui assim que surgir um sinal. ${rapido ? 'A análise é feita a cada 5 minutos.' : 'Pode levar algumas horas.'}` : e.n < 30 ? `Com menos de 30 operações, o resultado é principalmente sorte. Faltam ${30 - e.n}.` : 'Mesmo com mais de 30 operações, um período bom não garante o próximo.'}${c.puladas ? ` ${c.puladas} ${c.puladas > 1 ? 'sinais ficaram' : 'sinal ficou'} de fora, ${rapido ? 'pelos limites: 3 operações abertas, perda de 2% no dia ou saldo livre' : 'por falta de saldo livre ou por risco acima de 2% do saldo'}.` : ''}</p>
   ${c.abertas.length ? `<h3>Abertas agora</h3>${c.abertas.map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} · ${MERCADOS[o.k].nome}<br><span class="s">Entrou a ${n(o.entrada, MERCADOS[o.k].casas)}, ${hora(o.t)}<br>Stop ${n(o.stop, MERCADOS[o.k].casas)}${semAlvo(o) ? '' : `, alvo ${n(o.alvo, MERCADOS[o.k].casas)}`}</span></span><b class="${cor(o.resultado)}">${reais(o.resultado)}</b></div>`).join('')}` : ''}
   ${c.ops.length ? `<h3>Por mercado</h3>${porMercado(c.ops)}<h3>Extrato</h3>${linhasExtrato(c.ops.slice(-40))}` : ''}`);
   $('#autoParar').textContent = acabou ? 'Começar outro teste' : 'Encerrar o teste'; $('#autoParar').dataset.f = acabou ? 'novo' : 'parar';
@@ -437,6 +467,7 @@ function telaAgente() {
 let previaT;
 function telaPrevia() { // o mesmo teste, como se tivesse começado há 14 dias
   $$('#autoNovo .opA').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(g.dataset.k === 'modo' ? modoAuto() : opAuto[g.dataset.k]))));
+  if (modoAuto() === 'rapido') { telaPrevia.id = null; clearTimeout(previaT); return por('#previa', `${avisoRapido()}<div class="s">Neste modo, o risco é de 0,25% por operação, com no máximo 3 abertas. Ele para de entrar se perder 2% no dia. No mini dólar, o menor contrato já arrisca mais: até 2%. O mini índice fica de fora, porque o preço chega atrasado.</div>`); }
   const ks = QUAIS[opAuto.quais][1], modo = modoAuto(), falta = ks.filter(k => !D[k].A || !cambio());
   if (falta.length) return por('#previa', `<div class="s">Calculando os últimos 14 dias… ${ks.length - falta.length} de ${ks.length} mercados</div>`);
   const id = [modo, opAuto.quais, opAuto.cap, opAuto.risco, ...ks.map(k => D[k].id)].join(); if (telaPrevia.id === id) return; telaPrevia.id = id; clearTimeout(previaT);
@@ -483,7 +514,8 @@ function telaNoticias() {
   por('#agenda', ag.length ? ag.map(e => `<div class="it"><span>${e.impacto === 'alto' ? '⚠ ' : ''}${esc(e.nome)}<br><span class="s">${esc(e.moeda)}${e.previsao ? ` · previsão ${esc(e.previsao)}` : ''}${e.anterior ? ` · anterior ${esc(e.anterior)}` : ''}</span></span><span class="s">${hora(e.t)}</span></div>`).join('') + '<p class="s">⚠ alto impacto: o robô não abre operações 1 hora antes e depois.</p>' : infos.agenda ? 'Nenhum evento importante de Estados Unidos ou zona do euro no restante desta semana.' : 'Agenda indisponível no momento.');
   por('#noticias', it.length ? `${velho ? '⚠ Desatualizadas. ' : ''}Coletadas ${hora(infos.gerado)}` + it.map(x => `<div class="it"><span><a href="${/^https:\/\//.test(x.link) ? esc(x.link) : '#'}" target="_blank" rel="noopener noreferrer">${esc(x.titulo)}</a><br><span class="s">${esc(x.fonte)} · ${hora(x.t)}${x.tom !== 'neutra' ? ' · ' + esc(x.tom) : ''}${x.impacto === 'alto' ? ' · ⚠ alto impacto' : ''}</span></span></div>`).join('') : 'Nenhuma notícia disponível no momento.');
 }
-function telaTudo() { telaTopo(); telaSinal(); telaIndicacao(); telaRanking(); telaLeitura(); grafico(); telaOperar(); telaRobo(); telaHist(); telaNoticias(); }
+function telaTudo() {
+  $('#graf').style.visibility = ''; telaTopo(); telaSinal(); telaIndicacao(); telaRanking(); telaLeitura(); grafico(); telaOperar(); telaRobo(); telaHist(); telaNoticias(); }
 
 async function lerInfos() {
   try {
@@ -501,10 +533,10 @@ function opcoes() { $$('.op').forEach(g => g.querySelectorAll('button').forEach(
 function escolher(sel, attr, v) { $$(sel).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === String(v))); }
 function trocar(k) {
   if (!MERCADOS[k]) return; const f = $('#folha'); if (f.open) f.close(); if (k !== at) { at = k; demo = null; $('#iAlerta').value = ''; }
-  $('#nomeMer').textContent = MERCADOS[k].nome; luzes(); telaSinal(); erroTela(); telaSino(); for (const q of ['#indicacao', '#ranking', '#leitura', '#plano']) if (!D[k].A) por(q, '');
+  $('#nomeMer').textContent = MERCADOS[k].nome; $('#graf').style.visibility = D[k].A ? '' : 'hidden'; luzes(); telaSinal(); erroTela(); telaSino(); for (const q of ['#indicacao', '#ranking', '#leitura', '#plano']) if (!D[k].A) por(q, '');
   if (D[k].A) telaTudo(); else { $('#preco').textContent = D[k].preco ? n(D[k].preco, MERCADOS[k].casas) : '–'; $('#var').textContent = ''; telaOperar(); telaRobo(); ciclo(k); }
 }
-function telaSino() { const l = est.sino[at] ?? !MERCADOS[at].extra; $('#sino').textContent = `Avisos de ${MERCADOS[at].nome}: ${l ? 'ligados' : 'desligados'}`; $('#sino').setAttribute('aria-pressed', l); }
+function telaSino() { const l = est.sino[at] ?? !MERCADOS[at].extra; $('#sino').hidden = rodando(at); $('#sino').textContent = `Avisos de ${MERCADOS[at].nome}: ${l ? 'ligados' : 'desligados'}`; $('#sino').setAttribute('aria-pressed', l); }
 $('#sino').onclick = () => { est.sino[at] = !(est.sino[at] ?? !MERCADOS[at].extra); salvar(); telaSino(); };
 $('#abreMer').onclick = () => { por('#listaFolha', listaMercados()); $('#folha').showModal(); };
 $('#folha').onclick = e => { const b = e.target.closest('[data-k]'); if (b) trocar(b.dataset.k); else if (e.target === $('#folha') || e.target.closest('#fechaFolha')) $('#folha').close(); };
@@ -516,7 +548,7 @@ $('#recomecar').onclick = e => { const b = e.target, v = +$('#capital').value; i
 $('#tempos').onclick = e => { const t = e.target.dataset.t; if (!t) return; tempo = t; escolher('#tempos button', 't', t); grafico(); };
 $$('.op').forEach(g => g.onclick = e => { const v = e.target.dataset.v; if (!v) return; est.op[g.dataset.k] = +v; salvar(); g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.target)); telaPlano(); });
 $('#enc').onclick = () => { if (est.conta[at].pos && MERCADOS[at].aberto(Date.now())) encerrar(at, D[at].preco, 'manual'); };
-$('#modo').onclick = e => { const v = e.target.dataset.v; if (!v) return; if (rodando()) return avisar('O automático está usando esta estratégia. Encerre o teste em Operar para trocar.'); mudarModo(v); };
+$('#modo').onclick = e => { const v = e.target.dataset.v; if (!v) return; if (rodando() && est.auto.modo !== 'rapido') return avisar('O automático está usando esta estratégia. Encerre o teste em Operar para trocar.'); mudarModo(v); };
 function mudarModo(v) { est.modo = v; salvar(); escolher('#modo button', 'v', v); for (const k in D) if (D[k].A) D[k].ent = entrada(MERCADOS[k], D[k].A, v === 'fixo' ? null : ad[k]?.escolha, D[k].X); for (const k in D) vigiar(k); telaIndicacao(); }
 $('#treinar').onclick = () => { const g = D[at].seg; if (g?.fase !== 'entrar') return; irPara('operar'); abrir(g.op.lado, g.op); telaSinal(); };
 $('#exemplo').onclick = () => { // mostra a sequência de alertas sem mexer na conta
@@ -550,9 +582,10 @@ $('#agLigar').onclick = () => { est.agente = { inicio: Date.now(), capital: opAg
 $('#agParar').onclick = e => { const b = e.target; if (!b._c) { b._c = 1; b.textContent = 'Toque de novo: apaga o histórico dele'; setTimeout(() => { b._c = 0; b.textContent = 'Desligar o agente'; }, 5000); return; } b._c = 0; b.textContent = 'Desligar o agente'; est.agente = null; salvar(); telaAgente(); scrollTo(0, 0); };
 $('#autoNovo').onclick = e => { const g = e.target.closest('.opA'), v = e.target.dataset.v; if (g && v) { opAuto[g.dataset.k] = isNaN(v) ? v : +v; telaPrevia(); } };
 $('#autoNovo').onchange = e => { if (e.target.id === 'aCap') opAuto.cap = +e.target.value; if (e.target.id === 'aQuais') opAuto.quais = e.target.value; telaPrevia(); };
-$('#autoIr').onclick = () => { const t = Date.now(); est.auto = { inicio: t, fim: t + opAuto.dias * DIA, modo: modoAuto(), capital: opAuto.cap, risco: opAuto.risco, mercados: [...QUAIS[opAuto.quais][1]], ops: [] }; antesAuto = null; mudarModo(est.auto.modo); telaAuto(); scrollTo(0, 0); avisar('Teste automático ligado, com dinheiro fictício'); };
+$('#autoIr').onclick = () => { const t = Date.now(); if (modoAuto() === 'rapido') { est.auto = testeRapido(t, { fim: t + opAuto.dias * DIA, capital: opAuto.cap, mercados: QUAIS[opAuto.quais][1].filter(k => COM_5M.includes(k)) }); antesAuto = null; salvar(); lerRapido(); telaAuto(); scrollTo(0, 0); return avisar('Teste rápido ligado, com dinheiro fictício'); }
+  est.auto = { inicio: t, fim: t + opAuto.dias * DIA, modo: modoAuto(), capital: opAuto.cap, risco: opAuto.risco, mercados: [...QUAIS[opAuto.quais][1]], ops: [] }; antesAuto = null; mudarModo(est.auto.modo); telaAuto(); scrollTo(0, 0); avisar('Teste automático ligado, com dinheiro fictício'); };
 $('#autoParar').onclick = e => { const b = e.target, novo = b.dataset.f === 'novo'; if (!b._c) { b._c = 1; b.textContent = novo ? 'Toque de novo: apaga este resultado' : 'Toque de novo para encerrar'; setTimeout(() => { b._c = 0; telaAuto(); }, 5000); return; }
-  b._c = 0; if (novo) { est.auto = null; telaPrevia.id = null; } else { const t = Date.now(); est.auto.ops.push(...vivasAuto(est.auto).map(o => o.fim ? o : { ...o, fim: t, saida: D[o.k].preco, motivo: 'manual' })); est.auto.parado = t; } salvar(); telaAuto(); scrollTo(0, 0); };
+  b._c = 0; if (novo) { est.auto = null; telaPrevia.id = null; } else { const t = Date.now(); est.auto.ops.push(...(est.auto.modo === 'rapido' ? vivasRapido(est.auto) : vivasAuto(est.auto)).map(o => o.fim ? o : { ...o, fim: t, saida: D[o.k].preco, motivo: 'manual' })); est.auto.parado = t; } salvar(); telaAuto(); scrollTo(0, 0); };
 $('#zeraTudo').onclick = e => { const b = e.target; if (!b._c) { b._c = 1; b.textContent = 'Toque de novo para zerar'; setTimeout(() => { b._c = 0; b.textContent = 'Zerar tudo e recomeçar'; }, 6000); return; }
   try { recomecar(est); } catch { return avisar('Não consegui guardar uma cópia. Nada foi zerado.'); } salvar(); location.reload(); };
 $('#voltaTudo').onclick = () => { const a = localStorage.getItem(ANTES); if (!a) return; const agora = JSON.stringify(est); est = { ...JSON.parse(a), zerado: 1 }; localStorage.setItem(ANTES, agora); salvar(); location.reload(); };
@@ -561,12 +594,13 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e;
 $('#instalar').onclick = async () => { if (!instalar) return; instalar.prompt(); await instalar.userChoice; instalar = null; $('#instalar').hidden = true; $('#instTexto').hidden = false; };
 addEventListener('appinstalled', () => { $('#sInst').hidden = true; });
 if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('#sInst').hidden = true;
-document.addEventListener('visibilitychange', () => { if (document.hidden) return salvar(); for (const k in D) D[k].sinc = false; todos(); lerInfos(); conectar(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return salvar(); for (const k in D) D[k].sinc = false; lerRapido(); todos(); lerInfos(); conectar(); });
 
 (async () => {
-  est = carregar(); salvar(); $('#voltaTudo').hidden = !localStorage.getItem(ANTES); if (zerou) avisar('Automático ligado em todos os mercados. Ele entra e sai sozinho.'); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
+  est = carregar(); salvar(); $('#voltaTudo').hidden = !localStorage.getItem(ANTES); if (zerou) avisar('Teste rápido ligado: ele analisa a cada 5 minutos e entra e sai sozinho.'); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
   opcoes();
-  [bt, cal, rk, ad, hist] = await Promise.all(['backtest', 'calibragem', 'ranking', 'adaptativo', 'profissional'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
+  setInterval(() => { if (!document.hidden) lerRapido(); }, 15000); lerRapido();
+  [bt, cal, rk, ad, hist, rapHist] = await Promise.all(['backtest', 'calibragem', 'ranking', 'adaptativo', 'profissional', 'rapido'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
   lerInfos(); telaSino(); await cotacoes(); conectar(); todos();
   setInterval(() => { if (document.hidden) return; for (const k in D) if (!MERCADOS[k].par ? Date.now() - D[k].lidos > 120000 : !lendo && (Date.now() - wsOk > 20000 || !D[k].A || D[k].erro)) ciclo(k); telaTopo(); for (const k in D) { vencer(k); vigiar(k); } telaAuto(); if (document.body.dataset.aba === 'agente') telaAgente(); if (D[at].ent) telaIndicacao(); salvar(); }, 15000);
   setInterval(lerInfos, 600000);

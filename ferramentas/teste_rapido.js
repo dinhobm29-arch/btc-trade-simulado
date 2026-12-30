@@ -1,0 +1,6 @@
+// Revive vela a vela, com a última em formação: decisões tomadas não podem mudar. Uso: node teste_rapido.js mercado velas5m.json [passos]
+require('./nucleo.js'); const [, , k, f, N = 1500] = process.argv, M = MERCADOS[k], e = M.escala || 1, v = JSON.parse(require('fs').readFileSync(f)).slice(-(+N + 900)).map(x => [x[0], x[1] * e, x[2] * e, x[3] * e, x[4] * e, x[5]]), desde = v[600][0], ab = new Map(), fe = new Map(); let erros = 0;
+const id = o => [o.t, o.lado, o.entrada, o.stop, o.alvo].join();
+for (let i = 620; i < v.length; i += 1) { const u = v[i], meio = (u[1] + u[4]) / 2, parcial = [u[0], u[1], Math.max(u[1], meio), Math.min(u[1], meio), meio, u[5] / 2]; // só parte da vela já aconteceu
+  for (const w of [parcial, u]) { const o = operarRapido(M, [...v.slice(0, i), w], REGRA_RAPIDA(k), { desde, folga: FOLGA_RAPIDA }), m = new Map(o.map(x => [id(x), x])); for (const c of ab.keys()) if (!m.has(c)) { erros++; ab.delete(c); } for (const [c, s] of fe) if (m.get(c)?.saida !== s) { erros++; fe.delete(c); } for (const x of o) { ab.set(id(x), 1); if (x.fim) fe.set(id(x), x.saida); } } }
+console.log(`${k}: ${fe.size} operações, ${erros} mudanças de decisão`); process.exitCode = erros ? 1 : 0;
