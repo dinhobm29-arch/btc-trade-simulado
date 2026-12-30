@@ -3,8 +3,9 @@ const forexAberto = t => { const h = (Math.floor(t / 3600000) + 72) % 168; retur
 function planejar(preco, atr, saldo, op, cfg) { // op: {lado, risco, stop (em ATR), alvo (em R)}
   const s = op.lado, tx = cfg.taxa_pct / 100, sl = cfg.slippage_pct / 100, e = preco * (1 + s * sl), dist = op.stop * atr;
   const custo = 2 * (tx + sl) * e, querida = saldo * op.risco / 100 / (dist + custo), max = saldo * cfg.alavancagem_max / e;
-  const qtd = Math.min(querida, max), stop = e - s * dist, alvo = e + s * dist * op.alvo;
-  return { lado: s, entrada: e, stop, alvo, qtd, limitada: max < querida, perda: resultado({ lado: s, entrada: e, qtd }, stop, cfg, true), ganho: resultado({ lado: s, entrada: e, qtd }, alvo, cfg, false) };
+  const contratos = cfg.contrato ? Math.max(1, Math.floor(Math.min(querida, max) / cfg.contrato)) : null;
+  const qtd = contratos ? contratos * cfg.contrato : Math.min(querida, max), stop = e - s * dist, alvo = e + s * dist * op.alvo;
+  return { lado: s, entrada: e, stop, alvo, qtd, contratos, limitada: !contratos && max < querida, perda: resultado({ lado: s, entrada: e, qtd }, stop, cfg, true), ganho: resultado({ lado: s, entrada: e, qtd }, alvo, cfg, false) };
 }
 function resultado(p, saida, cfg, comSlippage) {
   const x = comSlippage ? saida * (1 - p.lado * cfg.slippage_pct / 100) : saida;

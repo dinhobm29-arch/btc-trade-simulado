@@ -14,6 +14,9 @@ for (const [cfg, preco, atr] of [[CFG, 50000, 300], [CFG_EUR, 1.06, 0.0012]]) fo
   perto(C.fechar(conta, x.preco, x.motivo, 2, cfg), p.ganho); perto(conta.saldo, 10000 + p.ganho); a.equal(conta.pos, null);
   const pulo = p.stop - lado * atr; a.equal(C.verificar(p, [0, pulo, pulo, pulo]).preco, pulo); // salto além do stop custa mais
 }
+require('./nucleo.js');
+{ const p = C.planejar(168500, 600, 10000, { lado: 1, risco: 1, stop: 1, alvo: 2 }, CFG_IND); a.equal(p.contratos, 1); perto(p.qtd, 0.2); a(p.perda < -115 && p.perda > -135); // 600 pontos x R$ 0,20 + custos
+  const q = C.planejar(5675, 10, 10000, { lado: -1, risco: 2, stop: 1, alvo: 2 }, CFG_DOL); a.equal(q.contratos, 1); a(q.perda < -100 && q.perda > -120 && q.ganho > 180); } // 10 pontos x R$ 10
 const d = s => Date.parse(s + ':00Z');
 a(C.forexAberto(d('2026-12-30T14:00'))); a(!C.forexAberto(d('2027-01-02T12:00'))); a(!C.forexAberto(d('2027-01-01T21:00'))); a(C.forexAberto(d('2027-01-03T22:00')));
 const e = C.estatisticas([{ resultado: 100, saldo: 10100 }, { resultado: -50, saldo: 10050 }], 10000); a.equal(e.acerto, 50); a.equal(e.fator, 2);

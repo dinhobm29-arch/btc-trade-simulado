@@ -1,22 +1,22 @@
 # Day trade simulado
 App para celular e computador: https://dinhobm29-arch.github.io/btc-trade-simulado/
 
-Bitcoin e euro/dólar com preços públicos da Binance, ao vivo. Tudo com dinheiro fictício: não envia ordens nem usa conta de corretora.
+Bitcoin, euro/dólar, mini índice e mini dólar. Tudo com dinheiro fictício: não envia ordens nem usa conta de corretora.
 
-- **Indicação:** comprar, vender ou esperar, com entrada, stop, alvo, faixa projetada e o acerto real desse sinal no histórico.
-- **Ranking:** 26 estratégias (14 clássicas e 12 agressivas), 130 combinações por mercado. **Com custos, só 1 das 260 ficou positiva nos dois períodos, com 165 operações e resultado indistinguível de sorte.**
-- **Mercado:** gráfico (15m, 1h, 4h, 1D), tendência por tempo, suportes e resistências.
-- **Operar:** compra e venda simuladas com risco definido, stop, alvo e estatísticas.
-- **Robô:** estratégia automática simulada. **Reprovada no teste de 2024 a nov/2026: Bitcoin −9,0%, euro/dólar −18,6%, com custos.** Não copie com dinheiro real.
-- **Notícias:** manchetes, agenda econômica e pausa automática do robô em eventos de alto impacto.
+- **Mercado:** sinal de entrada (compre, venda ou aguarde) com stop, alvo, faixa projetada e resultado histórico do gatilho; gráfico e leitura do mercado.
+- **Operar:** compra e venda simuladas, desempenho, alertas de preço e avisos no celular pelo ntfy (segredo `NTFY_TOPICO`).
+- **Estratégias:** ranking de 26 estratégias com custos e robô simulado. **Nenhuma tem vantagem estatisticamente comprovada.** Robô reprovado de 2024 a nov/2026: Bitcoin −9,0%, euro/dólar −18,6%.
+- **Notícias:** manchetes e agenda econômica.
 
 ## Limites
+- Mini índice: usa o Ibovespa do Yahoo Finance (fonte não oficial), com atraso e só 2 anos de histórico. Mini dólar: usa USDT/BRL da Binance x 1.000. Os contratos reais negociam em níveis um pouco diferentes; feriados da B3 não são tratados.
+- Avisos com o app fechado dependem do agendamento do GitHub e podem atrasar.
 - O euro é cotado em USDT (dólar digital), que pode diferir um pouco do Forex das corretoras. Custo simulado: 2 pips ida e volta.
 - Alertas só com o app aberto. Ao reabrir, stop e alvo são conferidos minuto a minuto no período fechado.
 - Os dados ficam em cada aparelho; celular e computador têm contas separadas.
 - As notícias não entram no teste histórico.
 
 ## Verificações
-`python3 ferramentas/testes.py`, `node ferramentas/teste_conta.js` e `python3 ferramentas/backtest.py` (baixa o histórico). `calibrar.js` e `ranking.js` geram o acerto dos sinais e o ranking.
+`python3 ferramentas/testes.py`, `node ferramentas/teste_conta.js` e `python3 ferramentas/backtest.py` (baixa o histórico). `ferramentas/ranking.js` gera o ranking e a faixa projetada.
 
 Gráficos: [Lightweight Charts](https://www.tradingview.com/), da TradingView, licença Apache 2.0.

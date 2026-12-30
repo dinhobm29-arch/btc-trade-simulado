@@ -1,0 +1,26 @@
+// Envia ao celular (ntfy) os sinais de entrada da última hora. Roda no GitHub a cada 15 min; não repete aviso.
+// Uso: NTFY_TOPICO=codigo node avisar.js [--teste]
+require('./nucleo.js'); const fs = require('fs'), path = require('path');
+const topico = (process.env.NTFY_TOPICO || '').trim(), URL_APP = 'https://dinhobm29-arch.github.io/btc-trade-simulado/';
+const num = (x, c) => x.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }), h = t => new Date(t).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+async function velas(M) {
+  if (!M.par) return JSON.parse(fs.readFileSync(path.join(__dirname, '../app/ibov.json'))).velas.filter(v => M.aberto(v[0]));
+  const ini = []; for (let t = Math.floor(Date.now() / M15) * M15 - M.margem * M15; t <= Date.now(); t += 1000 * M15) ini.push(t);
+  const e = M.escala || 1, r = await Promise.all(ini.map(async t => { const x = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${M.par}&interval=15m&startTime=${t}&limit=1000`, { signal: AbortSignal.timeout(20000) }); if (!x.ok) throw Error('HTTP ' + x.status); return x.json(); }));
+  return r.flat().map(k => [k[0], k[1] * e, k[2] * e, k[3] * e, k[4] * e, +k[5]]).filter(v => M.aberto(v[0]));
+}
+async function enviar(title, message, tags) {
+  const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: topico, title, message, tags, priority: 4, click: URL_APP }) }); if (!r.ok) throw Error('ntfy HTTP ' + r.status);
+}
+(async () => {
+  if (!topico) console.log('Avisos desligados: falta o segredo NTFY_TOPICO.');
+  const ja = topico ? (await (await fetch(`https://ntfy.sh/${topico}/json?poll=1&since=4h`)).text()).split('\n').filter(Boolean).map(l => JSON.parse(l).title) : [];
+  if (topico && process.argv.includes('--teste')) await enviar('Avisos ligados', 'Você vai receber aqui os sinais de entrada do app. São só para treino.', ['white_check_mark']);
+  for (const k in MERCADOS) try {
+    const M = MERCADOS[k], v = (await velas(M)).slice(0, -1), e = entrada(M, analisar(v)), idade = Math.round((Date.now() - e.t) / 60000);
+    const nome = e.lado > 0 ? 'COMPRA' : 'VENDA', titulo = `${nome}: ${M.nome} (sinal das ${h(e.t)})`, novo = e.lado && idade < 75;
+    console.log(`${M.nome}: hora ${h(e.t)}, há ${idade} min, sinal ${e.lado}${novo ? ' NOVO' : ''}`);
+    if (!novo || !topico || ja.includes(titulo)) continue;
+    await enviar(titulo, `Entrada ${num(e.preco, M.casas)}\nStop ${num(e.stop, M.casas)}\nAlvo ${num(e.alvo, M.casas)}\n${M.par ? '' : 'Preço com atraso. '}Só para treino com dinheiro fictício.`, [e.lado > 0 ? 'green_circle' : 'red_circle']); console.log('  enviado');
+  } catch (e) { console.log(`::warning::${k}: ${e.message}`); }
+})().catch(e => { console.log('::warning::' + e.message); process.exitCode = 1; });
