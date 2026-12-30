@@ -1,4 +1,4 @@
-require('./nucleo.js'); const { contaAuto } = require('../app/piloto.js'), a = require('assert'), perto = (x, y, e = 1e-6) => a(Math.abs(x - y) < e, `${x} != ${y}`);
+require('./nucleo.js'); const a = require('assert'), perto = (x, y, e = 1e-6) => a(Math.abs(x - y) < e, `${x} != ${y}`);
 const c = { capital: 10000, risco: 1 }, s = (k, t, fim, lado, entrada, stop, saida, motivo, fx = 1) => ({ k, t, fim, lado, entrada, stop, alvo: 0, saida, motivo, fx });
 // stop perde cerca de 1% do saldo, com custos
 let r = contaAuto([s('eur', 1, 5, 1, 1.05, 1.04, 1.04, 'stop', 5.7)], c); a(r.ops[0].resultado < -98 && r.ops[0].resultado > -100.5, r.ops[0].resultado); perto(r.saldo, 10000 + r.ops[0].resultado);

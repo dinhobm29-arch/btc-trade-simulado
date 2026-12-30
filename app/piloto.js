@@ -1,19 +1,22 @@
 // Conta do teste automático: recebe os sinais já com entrada e saída e calcula tamanho, custos e saldo em reais.
 // Sinal: { k, t, fim, lado, entrada, stop, alvo, saida, liquida (saída já com execução descontada), motivo, fx }. Sem 'fim', está aberta.
-function contaAuto(sinais, { capital, risco }, preco = () => null) {
-  let saldo = capital, topo = capital, queda = 0, puladas = 0, abertas = []; const ops = [];
+// 'pro' liga as regras do agente: limite de posições no mesmo sentido e risco 20% menor a cada 10% de queda.
+function contaAuto(sinais, { capital, risco, pro }, preco = () => null, agora = Date.now()) {
+  let saldo = capital, topo = capital, queda = 0, puladas = 0, abertas = []; const ops = [], recusas = [], ordem = Object.keys(MERCADOS);
+  const juros = (o, fim) => (o.juros || 0) * Math.max(0, fim - o.t) / 86400000 * o.entrada * o.qtd;
   const fecharAte = t => { for (const o of abertas.filter(o => o.fim && o.fim <= t).sort((a, b) => a.fim - b.fim)) {
-    const M = MERCADOS[o.k]; o.resultado = resultado(o, o.saida, M.cfg, !o.liquida && o.motivo !== 'alvo') * o.fx; saldo += o.resultado; o.saldo = saldo; topo = Math.max(topo, saldo); queda = Math.max(queda, 1 - saldo / topo);
+    const M = MERCADOS[o.k]; o.resultado = (resultado(o, o.saida, M.cfg, !o.liquida && o.motivo !== 'alvo') - juros(o, o.fim)) * o.fx; saldo += o.resultado; o.saldo = saldo; topo = Math.max(topo, saldo); queda = Math.max(queda, 1 - saldo / topo);
     ops.push({ ...o, entrada_t: o.t, saida_t: o.fim }); abertas = abertas.filter(x => x !== o); } };
-  for (const s of [...sinais].sort((a, b) => a.t - b.t || (a.k < b.k ? -1 : 1))) {
+  for (const s of [...sinais].sort((a, b) => a.t - b.t || (pro ? ordem.indexOf(a.k) - ordem.indexOf(b.k) : a.k < b.k ? -1 : 1))) {
     fecharAte(s.t); const cfg = MERCADOS[s.k].cfg, e = s.entrada, livre = saldo - abertas.reduce((a, o) => a + o.margem, 0), porUn = e * s.fx / cfg.alavancagem_max;
-    const quer = saldo * risco / 100 / s.fx / (Math.abs(e - s.stop) + 2 * (cfg.taxa_pct + cfg.slippage_pct) / 100 * e), cabe = livre / porUn;
+    if (pro) { const m = abertas.filter(o => o.lado === s.lado), x = CRIPTOS.has(s.k) && m.filter(o => CRIPTOS.has(o.k)).length >= LIMITES.grupo ? 'já há criptomoedas demais no mesmo sentido' : m.length >= LIMITES.direcao ? 'carteira cheia neste sentido' : null; if (x) { puladas++; recusas.push({ ...s, porque: x }); continue; } }
+    const rk = pro ? risco * .8 ** Math.floor((1 - saldo / topo) * 10 + 1e-9) : risco, quer = saldo * rk / 100 / s.fx / (Math.abs(e - s.stop) + 2 * (cfg.taxa_pct + cfg.slippage_pct) / 100 * e), cabe = livre / porUn;
     const qtd = cfg.contrato ? Math.max(1, Math.floor(Math.min(quer, cabe) / cfg.contrato)) * cfg.contrato : Math.min(quer, cabe);
-    if (!(saldo > 0) || qtd > cabe || qtd < quer * .1) { puladas++; continue; } // sem saldo livre
-    abertas.push({ ...s, qtd, margem: qtd * porUn, contratos: cfg.contrato ? Math.round(qtd / cfg.contrato) : null });
+    if (!(saldo > 0) || qtd > cabe || qtd < quer * .1) { puladas++; recusas.push({ ...s, porque: 'sem saldo livre' }); continue; }
+    abertas.push({ ...s, qtd, margem: qtd * porUn, contratos: cfg.contrato ? Math.round(qtd / cfg.contrato) : null, risco: rk });
   }
   fecharAte(Infinity);
-  for (const o of abertas) { const p = preco(o.k); o.resultado = p ? resultado(o, p, MERCADOS[o.k].cfg, true) * o.fx : 0; }
-  return { saldo, ops, abertas, puladas, queda: 100 * queda, aberto: abertas.reduce((a, o) => a + o.resultado, 0) };
+  for (const o of abertas) { const p = preco(o.k); o.resultado = p ? (resultado(o, p, MERCADOS[o.k].cfg, true) - juros(o, agora)) * o.fx : 0; }
+  return { saldo, ops, abertas, puladas, recusas, queda: 100 * queda, aberto: abertas.reduce((a, o) => a + o.resultado, 0) };
 }
 if (typeof module !== 'undefined') module.exports = { contaAuto };
