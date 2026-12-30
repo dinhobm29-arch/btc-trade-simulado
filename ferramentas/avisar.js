@@ -15,13 +15,16 @@ async function enviar(title, message, tags) {
 }
 (async () => {
   if (!topico) console.log('Avisos desligados: falta o segredo NTFY_TOPICO.');
-  const ja = topico ? (await (await fetch(`https://ntfy.sh/${topico}/json?poll=1&since=4h`)).text()).split('\n').filter(Boolean).map(l => JSON.parse(l).title) : [];
-  if (topico && process.argv.includes('--teste')) await enviar('Avisos ligados', 'Você vai receber aqui os sinais de entrada do app. São só para treino.', ['white_check_mark']);
+  const ja = topico ? (await (await fetch(`https://ntfy.sh/${topico}/json?poll=1&since=12h`)).text()).split('\n').filter(Boolean).map(l => JSON.parse(l).title) : [];
+  if (topico && process.argv.includes('--teste')) await enviar('Avisos ligados', 'Você vai receber aqui a hora de entrar e a hora de sair. São só para treino.', ['white_check_mark']);
   for (const k in MERCADOS) try {
-    const M = MERCADOS[k], v = (await velas(M)).slice(0, -1), e = entrada(M, analisar(v), escolhas[k].escolha), idade = Math.round((Date.now() - e.t) / 60000);
-    const nome = e.lado > 0 ? 'COMPRA' : 'VENDA', titulo = `${nome}: ${M.nome} (sinal das ${h(e.t)})`, novo = e.lado && idade < 75;
-    console.log(`${M.nome}: hora ${h(e.t)}, há ${idade} min, mercado ${SITUACOES[e.sit]}, ${e.c ? nomeDe(e.c.id) : 'nenhuma'}, sinal ${e.lado}${novo ? ' NOVO' : ''}`);
-    if (!novo || !topico || ja.includes(titulo)) continue;
-    await enviar(titulo, `Entrada ${num(e.preco, M.casas)}\nStop ${num(e.stop, M.casas)}\nAlvo ${num(e.alvo, M.casas)}\nEstratégia: ${nomeDe(e.c.id)}\n${M.par ? '' : 'Preço com atraso. '}Só para treino com dinheiro fictício.`, [e.lado > 0 ? 'green_circle' : 'red_circle']); console.log('  enviado');
+    const M = MERCADOS[k], v = await velas(M), e = entrada(M, analisar(v.slice(0, -1)), escolhas[k].escolha), { fase, op } = seguir(M, e, v, Date.now(), 2 * M15);
+    console.log(`${M.nome}: análise das ${h(e.t)}, mercado ${SITUACOES[e.sit]}, ${e.c ? nomeDe(e.c.id) : 'nenhuma'}, fase ${fase}`);
+    if (fase !== 'entrar' && fase !== 'sair') continue;
+    const entrar = fase === 'entrar', nome = op.lado > 0 ? 'COMPRA' : 'VENDA', titulo = entrar ? `${nome}: ${M.nome} (sinal das ${h(op.t)})` : `SAIA: ${M.nome} (${nome.toLowerCase()} das ${h(op.t)})`;
+    if (!topico || ja.includes(titulo)) continue;
+    const texto = entrar ? `Entrada ${num(op.entrada, M.casas)}\nStop ${num(op.stop, M.casas)}${semAlvo(op) ? '' : `\nAlvo ${num(op.alvo, M.casas)}`}\nSaia no stop${semAlvo(op) ? '' : ', no alvo'} ou às ${h(op.ate)}\nEstratégia: ${nomeDe(op.id)}`
+      : op.motivo === 'stop' ? `Bateu no stop, ${num(op.stop, M.casas)}` : op.motivo === 'alvo' ? `Chegou ao alvo, ${num(op.alvo, M.casas)}` : `Encerre até ${h(op.ate)}: acabou o prazo da operação`;
+    await enviar(titulo, `${texto}\n${M.par ? '' : 'Preço com atraso. '}Só para treino com dinheiro fictício.`, [entrar ? (op.lado > 0 ? 'green_circle' : 'red_circle') : 'warning']); console.log('  enviado');
   } catch (e) { console.log(`::warning::${k}: ${e.message}`); }
 })().catch(e => { console.log('::warning::' + e.message); process.exitCode = 1; });
