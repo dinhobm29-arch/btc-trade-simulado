@@ -162,6 +162,7 @@ function tique(k) {
   vigiar(k);
   const bateu = est.alertas.filter(a => a.m === k && a.lado * (p - a.p) >= 0);
   if (bateu.length) { est.alertas = est.alertas.filter(a => !bateu.includes(a)); salvar(); avisar(`${M.nome} chegou a ${n(bateu[0].p, M.casas)}`); telaAlertas(); }
+  if (document.body.dataset.aba === 'auto' && est.auto && Date.now() - (tique.a || 0) > 1000) { tique.a = Date.now(); telaAuto(); }
   if (k === at) { telaTopo(); telaIndicacao(); atualizarVela(); telaPosicao(); if (!c.pos) telaPlano(); }
   if (est.conta[k].pos && document.body.dataset.aba !== 'inicio') telaResultado();
 }
@@ -175,7 +176,7 @@ function recalcular(k) {
     const X = preparar(A), j = A.h1.ult[q]; d.ind = votar(A, X.T, q);
     d.sinais = Object.fromEntries(Object.entries(ESTRATEGIAS).map(([e, x]) => [e + '1h', x[1](X, j)]));
     for (const [tf, Y] of [['15m', prepararAgr(f)], ['1h', prepararAgr(A.h1.g.slice(0, j + 1))]]) for (const e in AGRESSIVAS) d.sinais[e + tf] = AGRESSIVAS[e][1](Y, Y.g.length - 1);
-    d.ent = entrada(M, A, est.modo === 'fixo' ? null : ad[k]?.escolha, X); d.X = X; vigiar(k);
+    d.ent = entrada(M, A, est.modo === 'fixo' ? null : ad[k]?.escolha, X); d.X = X; anotarAuto(k); vigiar(k); telaAuto();
     if (antes && r && r.ops.length > antes.ops.length) avisar(`Robô (${M.nome}): saiu por ${r.ops[r.ops.length-1].motivo}, ${sg(r.ops[r.ops.length-1].resultado)} ${M.moeda}`);
     else if (antes && r.pendente && !antes.pendente) avisar(`Robô (${M.nome}): sinal de ${r.pendente.s > 0 ? 'compra' : 'venda'}`);
     if (k === at) { telaTudo(); }
@@ -252,7 +253,7 @@ function telaInicio() {
   const h = new Date().getHours(), t = totais(opsTodas()), ab = emAberto(), hoje = totais(opsTodas().filter(o => o.saida_t >= new Date().setHours(0, 0, 0, 0))), sd = saldo() + ab, c = (r, v) => `<div><span class="s">${r}</span><b class="${cor(+v.toFixed(2))}">${reais(v)}</b></div>`;
   por('#saudacao', `${h < 5 || h >= 18 ? 'Boa noite' : h < 12 ? 'Bom dia' : 'Boa tarde'}${est.nome ? ', ' + esc(est.nome) : ''}`);
   por('#resumo', `<span class="s">Saldo do simulador</span><div class="gde">${reais(sd, false)}</div><div class="sal">${c('Ganhos', t.g)}${c('Perdas', t.p)}${c('Resultado', t.g + t.p)}</div><div class="sal">${c('Hoje', hoje.g + hoje.p)}${c('Em aberto', ab)}<div><span class="s">Operações</span><b>${t.n}</b></div></div>`);
-  luzes(); por('#lista', listaMercados());
+  luzes(); telaAuto(); por('#lista', listaMercados());
 }
 const totais = ops => ({ g: ops.reduce((a, o) => a + Math.max(0, o.resultado), 0), p: ops.reduce((a, o) => a + Math.min(0, o.resultado), 0), n: ops.length });
 const linhaMercado = k => { const M = MERCADOS[k], d = D[k], g = d.seg, p = est.conta[k].pos;
@@ -324,6 +325,60 @@ function curva(pontos, cap) {
 const lista = (ops, c) => ops.slice(-12).reverse().map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} ${n(o.entrada, c)} → ${n(o.saida, c)}<br><span class="s">${hora(o.entrada_t)} a ${hora(o.saida_t)} · ${esc(o.motivo)}</span></span><b class="${cor(o.resultado)}">${sg(o.resultado)}</b></div>`).join('');
 const PERIODOS = { hoje: ['Hoje', () => new Date().setHours(0, 0, 0, 0)], sem: ['7 dias', () => Date.now() - 7 * 86400000], mes: ['30 dias', () => Date.now() - 30 * 86400000], tudo: ['Tudo', () => 0] };
 let periodo = 'tudo', quantas = 20;
+const linhasExtrato = ops => [...ops].reverse().map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} · ${MERCADOS[o.k].nome}<br><span class="s">${n(o.entrada, MERCADOS[o.k].casas)} → ${n(o.saida, MERCADOS[o.k].casas)} · ${esc(o.motivo === 'tempo' ? 'horário' : o.motivo)}<br>${hora(o.entrada_t)} a ${hora(o.saida_t)}</span></span><span><b class="${cor(o.resultado)}">${reais(o.resultado)}</b><br><span class="s">Saldo ${n(o.saldo, 2)}</span></span></div>`).join('');
+const porMercado = (ops, ks = Object.keys(MERCADOS).filter(k => ops.some(o => o.k === k))) => ks.map(k => { const q = totais(ops.filter(o => o.k === k)); return `<div class="it"><span>${MERCADOS[k].nome}<br><span class="s">${q.n} ${q.n === 1 ? 'operação' : 'operações'}</span></span><b class="${cor(q.g + q.p)}">${reais(q.g + q.p)}</b></div>`; }).join('');
+
+// ---------- teste automático ----------
+const DIA = 86400000, QUAIS = { todos: ['Todos os 15 mercados', Object.keys(MERCADOS)], b3: ['Só B3', GRUPOS[0][1]], cri: ['Só criptomoedas', GRUPOS[1][1]], moe: ['Só moedas e ouro', GRUPOS[2][1]] };
+function sinaisDe(k, modo) { // sinais do mercado no modo escolhido (com memória, porque o cálculo é pesado)
+  const d = D[k]; if (!d.A) return null; if (modo === (est.modo === 'fixo' ? 'fixo' : 'auto')) return d.ent;
+  if (d.outro?.id !== d.id + modo) d.outro = { id: d.id + modo, en: entrada(MERCADOS[k], d.A, modo === 'fixo' ? null : ad[k]?.escolha, d.X) }; return d.outro.en;
+}
+const bruto = (k, o) => ({ k, t: o.t, fim: o.fim || null, lado: o.lado, entrada: o.entrada, stop: o.stop, alvo: o.alvo, saida: o.saida ?? null, liquida: o.r !== undefined, motivo: o.motivo, fx: fx(MERCADOS[k]) });
+const cabeNoTeste = (T, o, k) => o.t >= T.inicio && o.t < T.fim && !T.ops.some(x => x.k === k && o.t < x.fim);
+function anotarAuto(k) { // guarda as operações já encerradas, inclusive as de quando o app estava fechado
+  const T = est.auto; if (!T || T.parado || !T.mercados.includes(k) || !cambio()) return; const en = sinaisDe(k, T.modo); if (!en) return;
+  const novas = en.passado.filter(o => o.motivo !== 'aberta' && cabeNoTeste(T, o, k)).map(o => bruto(k, o)); if (novas.length) { T.ops.push(...novas); salvar(); }
+}
+function vivasAuto(T) { // em andamento agora
+  return T.parado ? [] : T.mercados.flatMap(k => { const en = sinaisDe(k, T.modo); if (!en || !cambio()) return []; const { op } = seguir(MERCADOS[k], en, D[k].velas, Date.now()); if (!op || op.r !== undefined || !cabeNoTeste(T, op, k)) return [];
+    const x = bruto(k, op); if (x.fim && x.saida == null) x.saida = D[k].preco; return [x]; });
+}
+const contaTeste = () => contaAuto([...est.auto.ops, ...vivasAuto(est.auto)], est.auto, k => D[k].preco);
+const opAuto = { cap: 10000, risco: 1, dias: 30, quais: 'todos', modo: null };
+const modoAuto = () => opAuto.modo || (est.modo === 'fixo' ? 'fixo' : 'auto');
+let antesAuto = null;
+function telaAuto() {
+  const aba = document.body.dataset.aba, T = est.auto; if (!T) { antesAuto = null; if (aba === 'inicio') por('#cartaoAuto', '<div class="ult"><span>Nenhum teste rodando<br><span class="s">O simulador entra e sai sozinho nos sinais.</span></span><b>›</b></div>'); if (aba === 'auto') telaPrevia(); $('#autoNovo').hidden = false; $('#autoRel').hidden = true; return; }
+  const c = contaTeste(), res = c.saldo + c.aberto - T.capital, prontos = T.mercados.filter(k => D[k].A).length, tudo = T.parado || prontos === T.mercados.length, acabou = T.parado || (Date.now() >= T.fim && !c.abertas.length && tudo);
+  if (tudo) { const id = o => o.k + o.t, ab = new Set(c.abertas.map(id)), fe = new Set(c.ops.map(id)); // avisa só o que acontece com o app aberto
+    if (antesAuto) { for (const o of c.abertas) if (!antesAuto.ab.has(id(o))) avisar(`Teste automático: ${o.lado > 0 ? 'comprou' : 'vendeu'} ${MERCADOS[o.k].nome} em ${n(o.entrada, MERCADOS[o.k].casas)}`); for (const o of c.ops) if (antesAuto.ab.has(id(o)) && !antesAuto.fe.has(id(o))) avisar(`Teste automático: saiu de ${MERCADOS[o.k].nome}, ${reais(o.resultado)}`); }
+    antesAuto = { ab, fe }; }
+  const dias = Math.max(0, (Math.min(Date.now(), T.parado || T.fim) - T.inicio) / DIA), sit = acabou ? 'Encerrado' : !tudo ? `Atualizando ${prontos} de ${T.mercados.length} mercados…` : `Rodando há ${dias < 1 ? Math.floor(dias * 24) + ' h' : n(Math.floor(dias)) + (dias < 2 ? ' dia' : ' dias')}`;
+  if (aba === 'inicio') por('#cartaoAuto', `<div class="ult"><span>${sit}<br><span class="s">${c.ops.length} encerradas, ${c.abertas.length} abertas</span></span><b class="${cor(+res.toFixed(2))}">${reais(res)}</b></div>`);
+  if (aba !== 'auto') return; $('#autoNovo').hidden = true; $('#autoRel').hidden = false;
+  const t = totais(c.ops), e = estatisticas(c.ops, T.capital), ate = T.fim - T.inicio > 3000 * DIA ? 'sem prazo' : `até ${hora(T.fim)}`;
+  por('#autoTela', `<div class="s">${sit} · ${T.modo === 'fixo' ? 'Gatilho fixo' : 'Melhor do momento'} · risco de ${n(T.risco, T.risco % 1 ? 1 : 0)}% por operação<br>Começou ${hora(T.inicio)}, ${ate}</div>
+  <div class="gde ${cor(+res.toFixed(2))}" style="margin-top:8px">${reais(res)}</div><div class="s">${sg(100 * res / T.capital)}% · saldo ${reais(c.saldo + c.aberto, false)}, começou com ${reais(T.capital, false)}</div>
+  <div class="soma"><div><span>Total ganho</span><b class="up">${reais(t.g)}</b></div><div><span>Total perdido</span><b class="down">${reais(t.p)}</b></div><div><span>Em aberto</span><b class="${cor(+c.aberto.toFixed(2))}">${reais(c.aberto)}</b></div></div>
+  <div class="kp">${kp('Operações', e.n)}${kp('Acertos', e.acerto == null ? '–' : n(e.acerto) + '%')}${kp('Maior queda', e.n ? n(c.queda, 1) + '%' : '–')}</div>${curva([T.capital, ...c.ops.map(o => o.saldo)], T.capital)}
+  <p class="s">${!e.n ? 'As operações aparecem aqui assim que surgir um sinal. Pode levar algumas horas.' : e.n < 30 ? `Com menos de 30 operações, o resultado é principalmente sorte. Faltam ${30 - e.n}.` : 'Mesmo com mais de 30 operações, um período bom não garante o próximo.'}${c.puladas ? ` ${c.puladas} ${c.puladas > 1 ? 'sinais ficaram' : 'sinal ficou'} de fora por falta de saldo livre.` : ''}</p>
+  ${c.abertas.length ? `<h3>Abertas agora</h3>${c.abertas.map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} · ${MERCADOS[o.k].nome}<br><span class="s">Entrou a ${n(o.entrada, MERCADOS[o.k].casas)}, ${hora(o.t)}<br>Stop ${n(o.stop, MERCADOS[o.k].casas)}${semAlvo(o) ? '' : `, alvo ${n(o.alvo, MERCADOS[o.k].casas)}`}</span></span><b class="${cor(o.resultado)}">${reais(o.resultado)}</b></div>`).join('')}` : ''}
+  ${c.ops.length ? `<h3>Por mercado</h3>${porMercado(c.ops)}<h3>Extrato</h3>${linhasExtrato(c.ops.slice(-40))}` : ''}`);
+  $('#autoParar').textContent = acabou ? 'Começar outro teste' : 'Encerrar o teste'; $('#autoParar').dataset.f = acabou ? 'novo' : 'parar';
+}
+let previaT;
+function telaPrevia() { // o mesmo teste, como se tivesse começado há 14 dias
+  $$('#autoNovo .opA').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(g.dataset.k === 'modo' ? modoAuto() : opAuto[g.dataset.k]))));
+  const ks = QUAIS[opAuto.quais][1], modo = modoAuto(), falta = ks.filter(k => !D[k].A || !cambio());
+  if (falta.length) return por('#previa', `<div class="s">Calculando os últimos 14 dias… ${ks.length - falta.length} de ${ks.length} mercados</div>`);
+  const id = [modo, opAuto.quais, opAuto.cap, opAuto.risco, ...ks.map(k => D[k].id)].join(); if (telaPrevia.id === id) return; telaPrevia.id = id; clearTimeout(previaT);
+  const l = [], ini = Date.now() - 14 * DIA, passo = i => { // um mercado por vez, para não travar a tela
+    if (i < ks.length) { l.push(...sinaisDe(ks[i], modo).passado.filter(o => o.t >= ini && o.motivo !== 'aberta').map(o => bruto(ks[i], o))); previaT = setTimeout(() => passo(i + 1), 10); return; }
+    const c = contaAuto(l, { capital: opAuto.cap, risco: opAuto.risco }), t = totais(c.ops), e = estatisticas(c.ops, opAuto.cap), x = t.g + t.p;
+    por('#previa', `<div class="s">Se tivesse começado há 14 dias, com estas opções</div><div class="gde ${cor(+x.toFixed(2))}">${reais(x)}</div><div class="s">${sg(100 * x / opAuto.cap)}% em ${c.ops.length} operações${e.n ? `, ${n(e.acerto)}% com lucro. Ganhou ${reais(t.g, false)} e perdeu ${reais(-t.p, false)}` : ''}, já com custos. É pouco tempo: não indica o que vem depois.</div>`); };
+  por('#previa', '<div class="s">Calculando os últimos 14 dias…</div>'); passo(0);
+}
 function telaResultado() {
   const todas = opsTodas(), ops = todas.filter(o => o.saida_t >= PERIODOS[periodo][1]()), e = estatisticas(ops, est.capital), t = totais(ops), ab = emAberto(), ks = Object.keys(MERCADOS).filter(k => ops.some(o => o.k === k));
   por('#carteira', `<div class="kp">${kp('Saldo', reais(saldo(), false), `começou com ${reais(est.capital, false)}`)}${kp('Em aberto agora', reais(ab), '', cor(+ab.toFixed(2)))}</div>
@@ -331,8 +386,8 @@ function telaResultado() {
   <div class="soma"><div><span>Total ganho</span><b class="up">${reais(t.g)}</b></div><div><span>Total perdido</span><b class="down">${reais(t.p)}</b></div><div><span>Resultado</span><b class="${cor(+(t.g + t.p).toFixed(2))}">${reais(t.g + t.p)}</b></div></div>
   <div class="kp">${kp('Operações', e.n)}${kp('Acertos', e.acerto == null ? '–' : n(e.acerto) + '%')}${kp('Ganho médio', e.ganhoMedio == null ? '–' : reais(e.ganhoMedio))}${kp('Perda média', e.perdaMedia == null ? '–' : reais(e.perdaMedia))}</div>
   ${periodo === 'tudo' ? curva([est.capital, ...todas.map(o => o.saldo)], est.capital) : ''}
-  ${ks.length > 1 ? `<h3>Por mercado</h3>${ks.map(k => { const q = totais(ops.filter(o => o.k === k)); return `<div class="it"><span>${MERCADOS[k].nome}<br><span class="s">${q.n} ${q.n === 1 ? 'operação' : 'operações'}</span></span><b class="${cor(q.g + q.p)}">${reais(q.g + q.p)}</b></div>`; }).join('')}` : ''}
-  <h3>Extrato</h3>${ops.length ? ops.slice(-quantas).reverse().map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} · ${MERCADOS[o.k].nome}<br><span class="s">${n(o.entrada, MERCADOS[o.k].casas)} → ${n(o.saida, MERCADOS[o.k].casas)} · ${esc(o.motivo)}<br>${hora(o.entrada_t)} a ${hora(o.saida_t)}</span></span><span><b class="${cor(o.resultado)}">${reais(o.resultado)}</b><br><span class="s">Saldo ${n(o.saldo, 2)}</span></span></div>`).join('') + (ops.length > quantas ? '<button class="link" data-mais="1">Ver mais</button>' : '') : `<p class="s">${todas.length ? 'Nenhuma operação encerrada neste período.' : 'As operações entram aqui quando são encerradas.'}</p>`}
+  ${ks.length > 1 ? `<h3>Por mercado</h3>${porMercado(ops, ks)}` : ''}
+  <h3>Extrato</h3>${ops.length ? linhasExtrato(ops.slice(-quantas)) + (ops.length > quantas ? '<button class="link" data-mais="1">Ver mais</button>' : '') : `<p class="s">${todas.length ? 'Nenhuma operação encerrada neste período.' : 'As operações entram aqui quando são encerradas.'}</p>`}
   ${e.n && e.n < 30 && periodo === 'tudo' ? `<p class="s">Faltam ${30 - e.n} operações para uma primeira avaliação. Antes disso, o resultado é principalmente sorte.</p>` : ''}`);
 }
 function telaOperar() {
@@ -415,10 +470,17 @@ function telaAvisos() {
 }
 $('#copiar').onclick = async e => { try { await navigator.clipboard.writeText(est.topico); e.target.textContent = 'Copiado'; } catch { avisar('Copie o código manualmente'); } };
 $('#perm').onclick = async () => { await Notification.requestPermission(); telaAvisos(); };
-function irPara(a) { document.body.dataset.aba = a; $$('nav button').forEach(b => b.dataset.ir === a ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); telaInicio(); if (a === 'mercado' && D[at].A) requestAnimationFrame(() => requestAnimationFrame(() => { grafico.v = null; grafico(); })); scrollTo(0, 0); }
+function irPara(a) { document.body.dataset.aba = a; $$('nav button').forEach(b => b.dataset.ir === (a === 'auto' ? 'operar' : a) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); escolher('#segOp button', 'ab', a); telaInicio(); if (a === 'auto') telaAuto(); if (a === 'mercado' && D[at].A) requestAnimationFrame(() => requestAnimationFrame(() => { grafico.v = null; grafico(); })); scrollTo(0, 0); }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) irPara(b.dataset.ir); };
 $('#sMer').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; trocar(b.dataset.k); irPara('mercado'); };
 $('#iNome').oninput = e => { est.nome = e.target.value.trim(); salvar(); telaInicio(); };
+$('#segOp').onclick = e => { const a = e.target.dataset.ab; if (a) irPara(a); };
+$('#cartaoAuto').onclick = () => irPara('auto');
+$('#autoNovo').onclick = e => { const g = e.target.closest('.opA'), v = e.target.dataset.v; if (g && v) { opAuto[g.dataset.k] = isNaN(v) ? v : +v; telaPrevia(); } };
+$('#autoNovo').onchange = e => { if (e.target.id === 'aCap') opAuto.cap = +e.target.value; if (e.target.id === 'aQuais') opAuto.quais = e.target.value; telaPrevia(); };
+$('#autoIr').onclick = () => { const t = Date.now(); est.auto = { inicio: t, fim: t + opAuto.dias * DIA, modo: modoAuto(), capital: opAuto.cap, risco: opAuto.risco, mercados: [...QUAIS[opAuto.quais][1]], ops: [] }; antesAuto = null; salvar(); telaAuto(); scrollTo(0, 0); avisar('Teste automático ligado, com dinheiro fictício'); };
+$('#autoParar').onclick = e => { const b = e.target, novo = b.dataset.f === 'novo'; if (!b._c) { b._c = 1; b.textContent = novo ? 'Toque de novo: apaga este resultado' : 'Toque de novo para encerrar'; setTimeout(() => { b._c = 0; telaAuto(); }, 5000); return; }
+  b._c = 0; if (novo) { est.auto = null; telaPrevia.id = null; } else { const t = Date.now(); est.auto.ops.push(...vivasAuto(est.auto).map(o => o.fim ? o : { ...o, fim: t, saida: D[o.k].preco, motivo: 'manual' })); est.auto.parado = t; } salvar(); telaAuto(); scrollTo(0, 0); };
 let instalar; // o navegador oferece a instalação quando o app ainda não está instalado
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; $('#instalar').hidden = false; $('#instTexto').hidden = true; });
 $('#instalar').onclick = async () => { if (!instalar) return; instalar.prompt(); await instalar.userChoice; instalar = null; $('#instalar').hidden = true; $('#instTexto').hidden = false; };
@@ -431,7 +493,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
   opcoes();
   [bt, cal, rk, ad] = await Promise.all(['backtest', 'calibragem', 'ranking', 'adaptativo'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
   lerInfos(); telaSino(); await cotacoes(); conectar(); todos();
-  setInterval(() => { if (document.hidden) return; for (const k in D) if (!MERCADOS[k].par ? Date.now() - D[k].lidos > 120000 : !lendo && (Date.now() - wsOk > 20000 || !D[k].A || D[k].erro)) ciclo(k); telaTopo(); for (const k in D) { vencer(k); vigiar(k); } if (D[at].ent) telaIndicacao(); salvar(); }, 15000);
+  setInterval(() => { if (document.hidden) return; for (const k in D) if (!MERCADOS[k].par ? Date.now() - D[k].lidos > 120000 : !lendo && (Date.now() - wsOk > 20000 || !D[k].A || D[k].erro)) ciclo(k); telaTopo(); for (const k in D) { vencer(k); vigiar(k); } telaAuto(); if (D[at].ent) telaIndicacao(); salvar(); }, 15000);
   setInterval(lerInfos, 600000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 })();
