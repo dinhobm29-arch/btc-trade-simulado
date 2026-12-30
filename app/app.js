@@ -396,6 +396,13 @@ const recusaDoAuto = (k, op) => contaTeste().recusas.find(o => o.k === k && o.t 
 function opDoAuto(k, op) { if (est.auto.modo === 'rapido') { const c = contaTeste(); return c.abertas.find(o => o.k === k) || c.ops.findLast(o => o.k === k && Date.now() - o.fim < 2 * M5) || null; }
   if (!op) return null; const c = contaTeste(); return c.abertas.find(o => o.k === k && o.t === op.t) || c.ops.find(o => o.k === k && o.t === op.t) || null; }
 const avisoRapido = () => { const h = rapHist?.teste; return h ? `<div class="aviso">⚠ <b>No teste com 40 dias de preços reais, este modo perdeu ${n(-h.retorno_pct, 0)}% do saldo.</b> Ele acertou ${n(h.acerto_pct)}% das operações. O ganho de cada entrada curta é pequeno e o custo leva quase tudo. Use só para aprender.</div>` : ''; };
+// Cada mercado numa conta só dele, com os mesmos sinais: sem disputar as 3 vagas da conta principal.
+function umPorUm(T) {
+  const todos = [...T.ops, ...vivasRapido(T)], agora = Date.now(); if (!prontoRapido(T)) return '';
+  const l = T.mercados.map(k => { const c = contaAuto(todos.filter(o => o.k === k), T, x => D[x].preco); return { k, c, x: c.saldo + c.aberto - T.capital, g: c.ops.filter(o => o.resultado > 0).length }; }).sort((a, b) => b.x - a.x);
+  return `<h3>Mercados, um por um</h3><p class="s">Cada mercado avaliado sozinho, com ${reais(T.capital, false)} só para ele. Por isso a soma não bate com o saldo acima, em que todos dividem uma conta com no máximo 3 operações abertas.</p>${l.map(({ k, c, x, g }) => { const M = MERCADOS[k], a = c.abertas[0], h = rapHist?.mercados?.[k];
+    return `<div class="it"><span><b>${M.nome}</b> · ${T.parado ? 'encerrado' : a ? (a.lado > 0 ? '▲ comprado' : '▼ vendido') : !M.aberto(agora) ? 'mercado fechado' : !M.entrar(agora) ? 'fora do horário' : 'aguardando sinal'}<br><span class="s">${c.ops.length ? `${c.ops.length} ${c.ops.length > 1 ? 'operações' : 'operação'}, ${g} com lucro` : 'Nenhuma operação ainda'}${h ? `<br>No teste de 40 dias: ${sg(h.teste, 1)}%` : ''}</span></span><b class="${cor(+x.toFixed(2))}">${reais(x)}</b></div>`; }).join('')}${T.mercados.length > 1 ? '<p class="s">O mini índice não entra: o preço dele chega atrasado demais para operar em 5 minutos.</p>' : ''}`;
+}
 let rapHist = null, antesAuto = null;
 function telaAuto() {
   const aba = document.body.dataset.aba, T = est.auto; if (!T) { antesAuto = null; if (aba === 'inicio') por('#cartaoAuto', '<div class="ult"><span>Nenhum teste rodando<br><span class="s">O simulador entra e sai sozinho nos sinais.</span></span><b>›</b></div>'); if (aba === 'auto') telaPrevia(); $('#autoNovo').hidden = false; $('#autoRel').hidden = true; return; }
@@ -413,7 +420,7 @@ function telaAuto() {
   <div class="kp">${kp('Operações', e.n)}${kp('Acertos', e.acerto == null ? '–' : n(e.acerto) + '%')}${kp('Maior queda', e.n ? n(c.queda, 1) + '%' : '–')}</div>${curva([T.capital, ...c.ops.map(o => o.saldo)], T.capital)}
   <p class="s">${!e.n ? `As operações aparecem aqui assim que surgir um sinal. ${rapido ? 'A análise é feita a cada 5 minutos.' : 'Pode levar algumas horas.'}` : e.n < 30 ? `Com menos de 30 operações, o resultado é principalmente sorte. Faltam ${30 - e.n}.` : 'Mesmo com mais de 30 operações, um período bom não garante o próximo.'}${c.puladas ? ` ${c.puladas} ${c.puladas > 1 ? 'sinais ficaram' : 'sinal ficou'} de fora, ${rapido ? 'pelos limites: 3 operações abertas, perda de 2% no dia ou saldo livre' : 'por falta de saldo livre ou por risco acima de 2% do saldo'}.` : ''}</p>
   ${c.abertas.length ? `<h3>Abertas agora</h3>${c.abertas.map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} · ${MERCADOS[o.k].nome}<br><span class="s">Entrou a ${n(o.entrada, MERCADOS[o.k].casas)}, ${hora(o.t)}<br>Stop ${n(o.stop, MERCADOS[o.k].casas)}${semAlvo(o) ? '' : `, alvo ${n(o.alvo, MERCADOS[o.k].casas)}`}</span></span><b class="${cor(o.resultado)}">${reais(o.resultado)}</b></div>`).join('')}` : ''}
-  ${c.ops.length ? `<h3>Por mercado</h3>${porMercado(c.ops)}<h3>Extrato</h3>${linhasExtrato(c.ops.slice(-40))}` : ''}`);
+  ${rapido ? umPorUm(T) : ''}${c.ops.length ? `${rapido ? '' : `<h3>Por mercado</h3>${porMercado(c.ops)}`}<h3>Extrato</h3>${linhasExtrato(c.ops.slice(-40))}` : ''}`);
   $('#autoParar').textContent = acabou ? 'Começar outro teste' : 'Encerrar o teste'; $('#autoParar').dataset.f = acabou ? 'novo' : 'parar';
 }
 // ---------- agente profissional ----------

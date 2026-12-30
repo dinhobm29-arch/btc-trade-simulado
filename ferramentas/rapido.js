@@ -11,4 +11,5 @@ function conta(de, ate, lim, ks = Object.keys(V), semCusto) {
 const R = { escolha: conta(ini, C, LIM_RAPIDO), teste: conta(C, F, LIM_RAPIDO), de: C, ate: F }; console.log('escolha', JSON.stringify(R.escolha)); console.log('teste', JSON.stringify(R.teste));
 console.log('teste sem custos', JSON.stringify(R.sem_custos = conta(C, F, LIM_RAPIDO, undefined, true))); console.log('teste sem freios', JSON.stringify(conta(C, F, { risco: .5 })));
 console.log('só mini dólar 1%', JSON.stringify(conta(C, F, { risco: 1 }, ['dol']))); console.log('últimos 7 dias', JSON.stringify(R.sete = conta(F - 7 * D, F, LIM_RAPIDO)));
+R.mercados = {}; for (const k in V) { const a = conta(ini, C, LIM_RAPIDO, [k]), b = conta(C, F, LIM_RAPIDO, [k]); R.mercados[k] = { antes: a.retorno_pct, teste: b.retorno_pct, n: b.operacoes, acerto: b.acerto_pct }; console.log(k.padEnd(5), JSON.stringify(R.mercados[k])); }
 fs.writeFileSync(saida, JSON.stringify(R));
