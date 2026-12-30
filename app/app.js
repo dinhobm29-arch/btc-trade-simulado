@@ -67,7 +67,7 @@ function conectar() {
 }
 async function ciclo(k) {
   const d = D[k]; if (d.ocupado) return; d.ocupado = true;
-  try { await precos(k); if (!d.sinc) await sincronizar(k); recalcular(k); tique(k); d.erro = null; } catch (e) { console.error(e); d.erro = e; }
+  try { await precos(k); if (!d.sinc) await sincronizar(k); recalcular(k); tique(k); d.erro = null; } catch (e) { console.error(e); d.erro = e; telaInicio(); }
   d.ocupado = false; if (k === at) erroTela();
 }
 function erroTela() { const d = D[at]; $('#erro').hidden = !d.erro; $('#erro').textContent = d.preco ? 'Sem conexão com os preços. Os números podem estar atrasados.' : 'Não consegui ler os preços. Verifique a internet; vou tentar de novo sozinho.'; }
@@ -195,8 +195,7 @@ function telaTopo() {
   const d = D[at], M = MERCADOS[at], e = $('#preco'), v = d.velas; if (!d.preco) return;
   if (ultimo.k === at && ultimo.p !== d.preco) { e.className = d.preco > ultimo.p ? 'up' : 'down'; clearTimeout(telaTopo.t); telaTopo.t = setTimeout(() => e.className = '', 500); }
   ultimo = { k: at, p: d.preco }; e.textContent = n(d.preco, M.casas);
-  let ref = v[v.length-96][4]; if (M.b3) { const h = diaDe(v[v.length-1][0]); for (let i = v.length - 1; i >= 0; i--) if (diaDe(v[i][0]) !== h) { ref = v[i][4]; break; } }
-  const x = 100 * (d.preco / ref - 1); $('#var').textContent = `${x >= 0 ? '▲' : '▼'} ${sg(x)}% ${M.b3 ? 'no dia' : 'em 24h'}`; $('#var').className = cor(x);
+  const { x } = variacao(at); $('#var').textContent = `${x >= 0 ? '▲' : '▼'} ${sg(x)}% ${M.b3 ? 'no dia' : 'em 24h'}`; $('#var').className = cor(x);
   const fechado = !M.aberto(Date.now()), vivo = Date.now() - wsOk < 20000;
   $('#vivo').textContent = fechado ? 'Mercado fechado' : !M.par ? 'Atrasado: ' + hora(d.dado).slice(-5) : vivo ? '● Ao vivo' : 'Lido ' + new Date(d.lidos).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); $('#vivo').className = 's ' + (vivo && !fechado && M.par ? 'up' : '');
 }
@@ -207,6 +206,19 @@ function telaLeitura() {
   <div class="tf">${t.map(x => `<div class="${cor(x.dir)}">${x.dir > 0 ? '▲ Alta' : x.dir < 0 ? '▼ Baixa' : '◆ Lateral'}<span class="s">${x.nome}</span><span class="s">RSI ${n(x.rsi)}</span></div>`).join('')}</div>
   <div class="kp">${kp('Resistências', d.nv.res.map(z => f(z.p)).join(' / ') || '–')}${kp('Suportes', d.nv.sup.map(z => f(z.p)).join(' / ') || '–')}${at === 'btc' && s ? kp('Medo e ganância', `${n(s.valor)} de 100`, s.valor < 25 ? 'medo extremo' : s.valor < 45 ? 'medo' : s.valor < 56 ? 'neutro' : s.valor < 76 ? 'ganância' : 'ganância extrema') : ''}</div>
   <p class="s" style="margin:12px 0 0">Descreve o que o preço já fez. Não prevê o que ele vai fazer.${at === 'eur' ? ' Preço do euro em USDT (dólar digital) na Binance, que pode diferir um pouco do Forex das corretoras.' : at === 'ind' ? ' Usa o Ibovespa com atraso (Yahoo Finance), sem volume. O mini índice real negocia alguns pontos diferente.' : at === 'dol' ? ' Usa o dólar digital em reais (USDT/BRL) ao vivo. O mini dólar real negocia em nível um pouco diferente.' : ''}</p>`);
+}
+const variacao = k => { const v = D[k].velas, M = MERCADOS[k]; let i = Math.max(0, v.length - 96); if (M.b3) { i = v.length - 1; const h = diaDe(v[i][0]); while (i > 0 && diaDe(v[i][0]) === h) i--; } return { x: 100 * (D[k].preco / v[i][4] - 1), v: v.slice(i).map(q => q[4]) }; };
+function telaInicio() {
+  if (document.body.dataset.aba !== 'inicio') return;
+  const h = new Date().getHours(), tot = m => { const ks = Object.keys(MERCADOS).filter(k => MERCADOS[k].moeda === m), v = ks.reduce((a, k) => a + est.conta[k].saldo + (est.conta[k].pos && D[k].preco ? resultado(est.conta[k].pos, D[k].preco, MERCADOS[k].cfg, true) : 0), 0); return [v, 100 * (v / (CAPITAL * ks.length) - 1)]; };
+  const [a, b] = [tot('R$'), tot('USDT')], sv = (t, val, x) => `<div><span class="s">${t}</span><b>${val}</b><span class="${cor(+x.toFixed(2))}">${sg(x)}%</span></div>`;
+  por('#saudacao', `${h < 5 || h >= 18 ? 'Boa noite' : h < 12 ? 'Bom dia' : 'Boa tarde'}${est.nome ? ', ' + esc(est.nome) : ''}`);
+  por('#resumo', `<div class="sal">${sv('B3, treino (R$)', n(a[0], 2), a[1])}${sv('Bitcoin e euro, treino (USDT)', n(b[0], 2), b[1])}</div>`);
+  por('#lista', Object.entries(MERCADOS).map(([k, M]) => { const d = D[k], g = d.seg, p = est.conta[k].pos;
+    if (!d.preco || !g) return `<button class="mer" data-k="${k}"><b>${M.nome}</b><span></span><span class="s dir">${d.erro ? 'Sem conexão' : 'Carregando…'}</span></button>`;
+    const { x, v } = variacao(k), hi = Math.max(...v), lo = Math.min(...v), pts = v.map((y, i) => `${(i / Math.max(1, v.length - 1) * 70 + 1).toFixed(1)} ${(31 - (y - lo) / (hi - lo || 1) * 28).toFixed(1)}`).join('L'), L = g.op?.lado;
+    const tx = !M.aberto(Date.now()) ? 'Fechado' : g.fase === 'entrar' ? (L > 0 ? '▲ Compre agora' : '▼ Venda agora') : g.fase === 'segurar' ? '● Segure' : g.fase === 'sair' ? '■ Saia agora' : 'Aguarde', r = p && resultado(p, d.preco, M.cfg, true);
+    return `<button class="mer" data-k="${k}"><span><b>${M.nome}</b><br><span class="pil ${g.fase} ${L < 0 ? 'v' : ''}">${tx}</span>${p ? `<br><span class="s">Sua ${p.lado > 0 ? 'compra' : 'venda'}: <span class="${cor(r)}">${din(r, M)}</span></span>` : ''}</span><svg viewBox="0 0 72 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${pts}" fill="none" stroke="${x < 0 ? '#f0616d' : '#00b894'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg><span class="dir"><b>${n(d.preco, M.casas)}</b><br><span class="${cor(x)}">${sg(x)}%</span></span></button>`; }).join(''));
 }
 let demo = null;
 function telaSinal() { // painel fixo, igual em todas as abas
@@ -232,7 +244,7 @@ function vigiar(k) {
   const d = D[k], M = MERCADOS[k]; if (!d.ent) return; const { fase, op } = d.seg = seguir(M, d.ent, d.velas, Date.now());
   if (fase === 'entrar' && est.visto[k] !== op.t) { est.visto[k] = op.t; salvar(); avisar(`${op.lado > 0 ? '▲ COMPRE' : '▼ VENDA'} ${M.nome} agora. Entrada ${n(op.entrada, M.casas)}, stop ${n(op.stop, M.casas)}, ${semAlvo(op) ? `sair até ${hora(op.ate).slice(-5)}` : `alvo ${n(op.alvo, M.casas)}`}`, 'Hora de entrar (treino)'); }
   if (fase === 'sair' && est.saiu[k] !== op.t) { est.saiu[k] = op.t; salvar(); avisar(`■ SAIA ${op.lado > 0 ? 'da compra' : 'da venda'} de ${M.nome}: ${op.motivo === 'stop' ? 'bateu no stop' : op.motivo === 'alvo' ? 'chegou ao alvo' : 'acabou o prazo'}`, 'Hora de sair (treino)'); }
-  luzes(); if (k === at) telaSinal();
+  luzes(); telaInicio(); if (k === at) telaSinal();
 }
 function telaIndicacao() {
   const d = D[at], M = MERCADOS[at], x = d.ind, en = d.ent; if (!en) return;
@@ -316,7 +328,7 @@ $('#tempos').onclick = e => { const t = e.target.dataset.t; if (!t) return; temp
 $$('.op').forEach(g => g.onclick = e => { const v = e.target.dataset.v; if (!v) return; est.op[g.dataset.k] = +v; salvar(); g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.target)); telaPlano(); });
 $('#enc').onclick = () => { if (est.conta[at].pos && MERCADOS[at].aberto(Date.now())) encerrar(at, D[at].preco, 'manual'); };
 $('#modo').onclick = e => { const v = e.target.dataset.v; if (!v) return; est.modo = v; salvar(); escolher('#modo button', 'v', v); for (const k in D) if (D[k].A) D[k].ent = entrada(MERCADOS[k], D[k].A, v === 'fixo' ? null : ad[k]?.escolha, D[k].X); for (const k in D) vigiar(k); telaIndicacao(); };
-$('#treinar').onclick = () => { const g = D[at].seg; if (g?.fase !== 'entrar') return; $('nav [data-ir=operar]').click(); abrir(g.op.lado, g.op); telaSinal(); };
+$('#treinar').onclick = () => { const g = D[at].seg; if (g?.fase !== 'entrar') return; irPara('operar'); abrir(g.op.lado, g.op); telaSinal(); };
 $('#exemplo').onclick = () => { // mostra a sequência de alertas sem mexer na conta
   const d = D[at], M = MERCADOS[at], p = d.preco, x = d.ent.dist, t = Math.floor(Date.now() / HORA) * HORA, op = { t, lado: 1, entrada: p, stop: p - x, alvo: p + x * Math.min(2, d.ent.S.alvo), ate: t + 4 * HORA, motivo: 'aberta' }, k = at;
   const passo = (g, m, tt) => { demo = at === k ? g : null; telaSinal(); if (demo) avisar(m, tt); };
@@ -336,11 +348,19 @@ function telaAvisos() {
 }
 $('#copiar').onclick = async e => { try { await navigator.clipboard.writeText(est.topico); e.target.textContent = 'Copiado'; } catch { avisar('Copie o código manualmente'); } };
 $('#perm').onclick = async () => { await Notification.requestPermission(); telaAvisos(); };
-$('nav').onclick = e => { const a = e.target.dataset.ir; if (!a) return; document.body.dataset.aba = a; $$('nav button').forEach(b => b === e.target ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); scrollTo(0, 0); };
+function irPara(a) { document.body.dataset.aba = a; $$('nav button').forEach(b => b.dataset.ir === a ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); telaInicio(); if (a === 'mercado' && D[at].A) requestAnimationFrame(() => requestAnimationFrame(() => { grafico.v = null; grafico(); })); scrollTo(0, 0); }
+$('nav').onclick = e => { const b = e.target.closest('button'); if (b) irPara(b.dataset.ir); };
+$('#lista').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; $(`#mercados [data-m=${b.dataset.k}]`).click(); irPara('mercado'); };
+$('#iNome').oninput = e => { est.nome = e.target.value.trim(); salvar(); telaInicio(); };
+let instalar; // o navegador oferece a instalação quando o app ainda não está instalado
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; $('#instalar').hidden = false; $('#instTexto').hidden = true; });
+$('#instalar').onclick = async () => { if (!instalar) return; instalar.prompt(); await instalar.userChoice; instalar = null; $('#instalar').hidden = true; $('#instTexto').hidden = false; };
+addEventListener('appinstalled', () => { $('#sInst').hidden = true; });
+if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('#sInst').hidden = true;
 document.addEventListener('visibilitychange', () => { if (document.hidden) return salvar(); for (const k in D) { D[k].sinc = false; ciclo(k); } lerInfos(); conectar(); });
 
 (async () => {
-  est = carregar(); salvar(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
+  est = carregar(); salvar(); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
   opcoes();
   [bt, cal, rk, ad] = await Promise.all(['backtest', 'calibragem', 'ranking', 'adaptativo'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
   await lerInfos(); conectar(); await ciclo('btc'); for (const k of ['eur', 'dol', 'ind']) ciclo(k);
