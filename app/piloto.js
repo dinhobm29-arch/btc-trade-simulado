@@ -12,6 +12,7 @@ function contaAuto(sinais, { capital, risco, pro }, preco = () => null, agora = 
     if (pro) { const m = abertas.filter(o => o.lado === s.lado), x = CRIPTOS.has(s.k) && m.filter(o => CRIPTOS.has(o.k)).length >= LIMITES.grupo ? 'já há criptomoedas demais no mesmo sentido' : m.length >= LIMITES.direcao ? 'carteira cheia neste sentido' : null; if (x) { puladas++; recusas.push({ ...s, porque: x }); continue; } }
     const rk = pro ? risco * .8 ** Math.floor((1 - saldo / topo) * 10 + 1e-9) : risco, quer = saldo * rk / 100 / s.fx / (Math.abs(e - s.stop) + 2 * (cfg.taxa_pct + cfg.slippage_pct) / 100 * e), cabe = livre / porUn;
     const qtd = cfg.contrato ? Math.max(1, Math.floor(Math.min(quer, cabe) / cfg.contrato)) * cfg.contrato : Math.min(quer, cabe);
+    if (cfg.contrato && qtd > quer && qtd / quer * rk > Math.max(2, risco)) { puladas++; recusas.push({ ...s, porque: `o menor contrato arriscaria ${(qtd / quer * rk).toFixed(1).replace('.', ',')}% do saldo` }); continue; } // teto de 2%
     if (!(saldo > 0) || qtd > cabe || qtd < quer * .1) { puladas++; recusas.push({ ...s, porque: 'sem saldo livre' }); continue; }
     abertas.push({ ...s, qtd, margem: qtd * porUn, contratos: cfg.contrato ? Math.round(qtd / cfg.contrato) : null, risco: rk });
   }

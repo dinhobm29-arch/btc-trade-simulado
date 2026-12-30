@@ -6,6 +6,7 @@ App para celular e computador: https://dinhobm29-arch.github.io/btc-trade-simula
 - **Início:** saldo, ganhos e perdas em reais, sinais do momento, todos os mercados com a situação do sinal, agenda e notícias. **Conta:** nome, instalação e avisos.
 - **Painel do sinal (Análise, Operar e Estratégias):** aguarde, compre/venda agora, segure ou saia agora, com stop, alvo e horário limite.
 - **Teste automático (Operar → Automático):** entra e sai sozinho nos sinais, numa conta fictícia separada, e recupera o que aconteceu com o app fechado.
+- **Automático (Operar → Automático):** entra e sai sozinho nos sinais dos 15 mercados, com dinheiro fictício. Recusa operação cujo menor contrato arrisque mais de 2% do saldo. Nos testes longos, os sinais de criptomoedas perderam na média.
 - **Agente profissional (Operar → Agente):** regras públicas das Tartarugas em 13 mercados, com limites de carteira, plano do dia e diário. **Reprovado no teste:** −15,4% de 2024 a nov/2026 com risco de 0,5% (`ferramentas/profissional.js`). Outras regras conhecidas (Linda Raschke, Alexander Elder) também perderam em velas de 1 hora.
 - **Análise:** motivo do sinal, faixa projetada, resultado histórico, gráfico e leitura do mercado.
 - **Melhor do momento:** classifica o mercado (tendência ou lateral, calmo ou agitado) e usa a estratégia com melhor histórico nessa situação. **No teste mês a mês, não superou o gatilho fixo em nenhum mercado.** Escolha feita com dados até nov/2026 (`ferramentas/adaptativo.js`).
