@@ -2,7 +2,9 @@
 const M15 = 900000, HORA = 3600000, AQUECIMENTO = 8000;
 const CFG = { capital: 10000, risco_pct: 0.5, perda_dia_pct: 1.5, max_trades_dia: 3, alavancagem_max: 1,
   taxa_pct: 0.10, slippage_pct: 0.02, nota_min: 80, gatilhos: ['rompimento'], stop_atr: 3, alvo_r: 4,
-  horas_max: 24, vender: false };
+  horas_max: 24, vender: false, horario: null, fecha_hora: null };
+const CFG_EUR = { ...CFG, vender: true, horario: [7, 17], fecha_hora: 20, alavancagem_max: 5,
+  taxa_pct: 0.005, slippage_pct: 0.005, horas_max: 13, nota_min: 65, stop_atr: 1.5 };
 
 function ema(x, n) { const k = 2 / (n + 1); let e = x[0]; return x.map(v => e += k * (v - e)); }
 function rsi(c, n = 14) {
@@ -100,7 +102,7 @@ function simular(A, cfg, inicio = 0, bloqueios = []) {
       const s = pos.lado; let sai, motivo;
       if (s * ((s > 0 ? l : h) - pos.stop) <= 0) { sai = s > 0 ? Math.min(o, pos.stop) : Math.max(o, pos.stop); motivo = 'stop'; }
       else if (s * ((s > 0 ? h : l) - pos.alvo) >= 0) { sai = pos.alvo; motivo = 'alvo'; }
-      else if (t + M15 - pos.entrada_t >= cfg.horas_max * HORA) { sai = c; motivo = 'tempo'; }
+      else if (t + M15 - pos.entrada_t >= cfg.horas_max * HORA || (cfg.fecha_hora && (t + M15) % 86400000 === cfg.fecha_hora * HORA)) { sai = c; motivo = 'tempo'; }
       if (motivo) {
         if (motivo !== 'alvo') sai *= 1 - s * sl;
         const resultado = pos.qtd * (s * (sai - pos.entrada) - tx * (sai + pos.entrada));
@@ -112,6 +114,8 @@ function simular(A, cfg, inicio = 0, bloqueios = []) {
     const fecha = t + M15;
     if (pos || nDia >= cfg.max_trades_dia || saldo <= saldoDia * (1 - cfg.perda_dia_pct / 100) ||
         fecha % HORA || bloqueios.some(b => b[0] <= fecha && fecha <= b[1])) continue;
+    const hr = Math.floor(fecha % 86400000 / HORA);
+    if (cfg.horario && !(cfg.horario[0] <= hr && hr < cfg.horario[1])) continue;
     for (const s of cfg.vender ? [1, -1] : [1]) {
       const { nota, gat } = avaliar(A, i, s);
       if (cfg.gatilhos.includes(gat) && nota >= cfg.nota_min) {
@@ -121,4 +125,4 @@ function simular(A, cfg, inicio = 0, bloqueios = []) {
   }
   return { ops, pos, saldo, pendente: pend, nDia, saldoDia };
 }
-if (typeof module !== 'undefined') module.exports = { analisar, avaliar, simular, CFG };
+if (typeof module !== 'undefined') module.exports = { analisar, avaliar, simular, CFG, CFG_EUR };

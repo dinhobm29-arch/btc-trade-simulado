@@ -1,8 +1,20 @@
-# Bitcoin day trade (simulado)
-App para celular e computador. Lê preços públicos da Binance e opera uma conta fictícia. Não envia ordens.
-**A estratégia perdeu 9% no teste de 2024 a nov/2026. Não use os sinais com dinheiro real.**
+# Day trade simulado
+App para celular e computador: https://dinhobm29-arch.github.io/btc-trade-simulado/
 
-- Publicação: em Settings > Pages, escolha "GitHub Actions" como fonte. O endereço aparece na aba Actions.
-- Android (Chrome): menu > Instalar app. iPhone (Safari): Compartilhar > Adicionar à Tela de Início. Computador (Chrome/Edge): ícone de instalar na barra de endereço.
-- A conta simulada fica guardada em cada aparelho; celular e computador têm contas separadas.
-- Os números só se atualizam com o app aberto. Ao reabrir, ele calcula o que aconteceu no intervalo.
+Bitcoin e euro/dólar com preços públicos da Binance, ao vivo. Tudo com dinheiro fictício: não envia ordens nem usa conta de corretora.
+
+- **Mercado:** gráfico (15m, 1h, 4h, 1D), tendência por tempo, suportes e resistências.
+- **Operar:** compra e venda simuladas com risco definido, stop, alvo e estatísticas.
+- **Robô:** estratégia automática simulada. **Reprovada no teste de 2024 a nov/2026: Bitcoin −9,0%, euro/dólar −18,6%, com custos.** Não copie com dinheiro real.
+- **Notícias:** manchetes, agenda econômica e pausa automática do robô em eventos de alto impacto.
+
+## Limites
+- O euro é cotado em USDT (dólar digital), que pode diferir um pouco do Forex das corretoras. Custo simulado: 2 pips ida e volta.
+- Alertas só com o app aberto. Ao reabrir, stop e alvo são conferidos minuto a minuto no período fechado.
+- Os dados ficam em cada aparelho; celular e computador têm contas separadas.
+- As notícias não entram no teste histórico.
+
+## Verificações
+`python3 ferramentas/testes.py`, `node ferramentas/teste_conta.js` e `python3 ferramentas/backtest.py` (baixa o histórico).
+
+Gráficos: [Lightweight Charts](https://www.tradingview.com/), da TradingView, licença Apache 2.0.

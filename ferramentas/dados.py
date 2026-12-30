@@ -1,11 +1,11 @@
-"""Preços do Bitcoin (BTCUSDT, 15 min). Só dados públicos: não usa conta nem chave.
+"""Preços de 15 min da Binance (BTCUSDT, EURUSDT). Só dados públicos: não usa conta nem chave.
 Vela = (abertura_ms, open, high, low, close, volume)"""
 import csv, io, json, os, time, urllib.request, zipfile
 from datetime import datetime, timezone
 
 PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dados")
 M15 = 15 * 60 * 1000
-S3 = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/spot/monthly/klines/BTCUSDT/15m/"
+S3 = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/spot/monthly/klines/{0}/15m/"
 APIS = ["https://data-api.binance.vision", "https://api.binance.com"]
 
 
@@ -15,16 +15,16 @@ def baixar(url, timeout=30):
         return r.read()
 
 
-def historico(ini, fim):
+def historico(ini, fim, par="BTCUSDT"):
     """Velas dos meses 'AAAA-MM' ini..fim, com cache em dados/."""
     os.makedirs(PASTA, exist_ok=True)
     a, m = map(int, ini.split("-"))
     velas = []
     while f"{a}-{m:02d}" <= fim:
-        nome = f"BTCUSDT-15m-{a}-{m:02d}.zip"
+        nome = f"{par}-15m-{a}-{m:02d}.zip"
         arq = os.path.join(PASTA, nome)
         if not os.path.exists(arq):
-            conteudo = baixar(S3 + nome, 60)
+            conteudo = baixar(S3.format(par) + nome, 60)
             with open(arq + ".tmp", "wb") as f:
                 f.write(conteudo)
             os.replace(arq + ".tmp", arq)
@@ -62,6 +62,14 @@ def ao_vivo(desde_ms, limite_paginas=400):
         except Exception as e:
             erro = e
     raise RuntimeError(f"sem acesso aos preços: {erro}")
+
+
+def sem_fim_de_semana(velas):
+    """Tira sexta 21h a domingo 22h (UTC), quando o Forex está fechado."""
+    def aberto(t):
+        h = (t // 3600000 + 72) % 168  # horas desde segunda 0h UTC
+        return not 117 <= h < 166
+    return [v for v in velas if aberto(v[0])]
 
 
 def data(ms, fmt="%Y-%m-%d %H:%M"):

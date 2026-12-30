@@ -1,41 +1,27 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Bitcoin day trade (simulado)</title><meta name="theme-color" content="#111213">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="BTC Trade">
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-180.png"><link rel="icon" href="icone-192.png">
-<style>
-:root{color-scheme:dark;--bg:#111213;--card:#191919;--line:#2c2c2c;--tx:#efefef;--tx2:#9c9c9c;
---up:#338ced;--down:#eb6263;--vwap:#00a888;--ema:#d28e05;--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:1320px;margin:auto;padding:calc(12px + env(safe-area-inset-top)) 16px 24px;display:grid;gap:14px;grid-template-columns:minmax(0,2fr) minmax(300px,1fr)}
-header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline}
-h1{font-size:17px;margin:0;font-weight:600}h2{font-size:14px;margin:0 0 10px;font-weight:600}
-.preco{font-size:32px;font-weight:650}.s{color:var(--tx2);font-size:13px}
-section{background:var(--card);border-radius:12px;padding:16px;min-width:0}
-.larga{grid-column:1/-1}.col{display:grid;gap:14px;align-content:start;min-width:0}
-.aviso{grid-column:1/-1;border:1px solid var(--warn);border-radius:12px;padding:12px 16px}.aviso.erro{border-color:var(--crit)}
-.dec{font-size:22px;font-weight:650;margin-bottom:4px}
-.nota{display:flex;justify-content:space-between;margin:14px 0 6px}
-.barra{height:8px;border-radius:4px;background:#2c2c2c;position:relative}.barra i{display:block;height:100%;border-radius:4px;background:var(--up)}
-.barra b{position:absolute;top:-3px;width:2px;height:14px;background:var(--tx)}
-ul{list-style:none;margin:10px 0 0;padding:0}li{display:flex;gap:8px;padding:4px 0;font-size:14px}li span:last-child{margin-left:auto;color:var(--tx2)}
-li.nao{color:var(--tx2)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}.kpis b{display:block;font-size:19px;font-weight:600}
-table{width:100%;border-collapse:collapse;font-size:13.5px}th{color:var(--tx2);font-weight:500;text-align:right;padding:6px 8px}td{text-align:right;padding:6px 8px;border-top:1px solid var(--line)}
-th:first-child,td:first-child{text-align:left}.rola{overflow-x:auto}
-a{color:inherit;text-decoration-color:#666;text-underline-offset:3px}.nt{padding:8px 0;border-top:1px solid var(--line);font-size:14px}
-button{background:none;color:var(--tx);border:1px solid #555;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
-button:hover{border-color:var(--tx)}.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--tx2);margin-bottom:6px}
-.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
-svg{display:block;width:100%;touch-action:pan-y}svg text{fill:var(--tx2);font-size:11.5px}#dica{min-height:20px}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
-nav{display:none}h3{font-size:14px;margin:0;font-weight:600}
-@media(max-width:900px){main{padding-bottom:calc(80px + env(safe-area-inset-bottom))}.col{display:contents}
-section[data-a]{display:none}body[data-aba=agora] [data-a=agora],body[data-aba=conta] [data-a=conta],body[data-aba=noticias] [data-a=noticias],body[data-aba=teste] [data-a=teste]{display:block}
-.dcs{order:-1}header,.aviso{order:-2}
-nav{display:flex;position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;border-radius:0;min-height:56px;color:var(--tx2);font-size:14px;border-top:2px solid transparent}nav button[aria-current=page]{color:var(--tx);border-top-color:var(--up)}
-section button{min-height:44px}}
-</style></head><body data-aba="agora"><main id="m"><header><h1>Carregando preços…</h1></header></main>
-<nav aria-label="Seções"><button data-ir="agora" aria-current=page>Agora</button><button data-ir="conta">Conta</button><button data-ir="noticias">Notícias</button><button data-ir="teste">Teste</button></nav>
-<script src="motor.js"></script><script src="tela.js"></script><script src="app.js"></script></body></html>
+<title>Day trade simulado</title><meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Day Trade">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-180.png"><link rel="icon" href="icone-192.png"><link rel="stylesheet" href="estilo.css"></head>
+<body data-aba="mercado">
+<header id="topo"><div class="linha"><div class="seg" id="mercados" role="group" aria-label="Mercado"><button data-m="btc" aria-pressed="true">Bitcoin</button><button data-m="eur" aria-pressed="false">Euro/Dólar</button></div><span id="vivo" class="s">Conectando…</span></div>
+<div class="linha base"><span id="preco">–</span><span id="var"></span></div></header>
+<main>
+<div id="erro" class="aviso erro" hidden></div>
+<div class="cl"><section data-a="mercado" id="sGraf"><div class="linha"><div class="seg fino" id="tempos" role="group" aria-label="Tempo gráfico"><button data-t="15m">15m</button><button data-t="1h" aria-pressed="true">1h</button><button data-t="4h">4h</button><button data-t="1d">1D</button></div><span class="s leg"><i style="background:#d28e05"></i>EMA20 <i style="background:#338ced"></i>EMA50</span></div><div id="graf"></div><div id="ohlc" class="s"></div></section>
+<section data-a="mercado" id="sLeit"><h2>Leitura do mercado</h2><div id="leitura" class="s">Carregando preços…</div></section>
+<div class="sub"><div><section data-a="robo" id="sRobo"><h2>Robô simulado</h2><div id="robo" class="s">Carregando…</div></section>
+<section data-a="robo" id="sHist"><h2>Teste no histórico real, com custos</h2><div id="hist"></div></section></div>
+<div><section data-a="noticias" id="sAg"><h2>Agenda econômica</h2><div id="agenda" class="s">Carregando…</div></section>
+<section data-a="noticias" id="sNot"><h2>Notícias</h2><div id="noticias" class="s">Carregando…</div></section></div></div></div>
+<div class="cl"><section data-a="operar" id="sOper"><h2>Operar com dinheiro fictício</h2><div id="posicao"></div><button id="enc" hidden style="width:100%">Encerrar agora</button>
+<div id="ficha"><label>Quanto arriscar do saldo</label><div class="seg op" data-k="risco"><button data-v="0.5">0,5%</button><button data-v="1">1%</button><button data-v="2">2%</button></div>
+<label>Distância do stop</label><div class="seg op" data-k="stop"><button data-v="1">Curta</button><button data-v="1.5">Média</button><button data-v="3">Longa</button></div>
+<label>Alvo de ganho</label><div class="seg op" data-k="alvo"><button data-v="1">1x o risco</button><button data-v="2">2x</button><button data-v="3">3x</button></div>
+<div id="plano"></div><div class="dois"><button id="comprar" class="cp">▲ Comprar</button><button id="vender" class="vd">▼ Vender</button></div><p class="s" id="avOper"></p></div></section>
+<section data-a="operar" id="sCart"><h2>Seu desempenho</h2><div id="carteira"></div></section>
+<section data-a="operar" id="sAlert"><h2>Alerta de preço</h2><form id="fAlerta"><input id="iAlerta" inputmode="decimal" autocomplete="off" aria-label="Preço do alerta" placeholder="Preço"><button>Criar alerta</button></form><div id="alertas"></div><p class="s">Funciona só com o app aberto na tela.</p></section></div>
+</main>
+<nav aria-label="Seções"><button data-ir="mercado" aria-current="page">Mercado</button><button data-ir="operar">Operar</button><button data-ir="robo">Robô</button><button data-ir="noticias">Notícias</button></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="graficos.lib.js"></script><script src="motor.js"></script><script src="leitura.js"></script><script src="conta.js"></script><script src="app.js"></script></body></html>
