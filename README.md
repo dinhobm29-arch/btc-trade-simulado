@@ -4,7 +4,7 @@ App para celular e computador: https://dinhobm29-arch.github.io/btc-trade-simula
 Bitcoin e euro/dólar com preços públicos da Binance, ao vivo. Tudo com dinheiro fictício: não envia ordens nem usa conta de corretora.
 
 - **Indicação:** comprar, vender ou esperar, com entrada, stop, alvo, faixa projetada e o acerto real desse sinal no histórico.
-- **Ranking:** 14 estratégias clássicas x 3 saídas. **Nenhuma lucrou nos dois períodos testados, com custos.**
+- **Ranking:** 26 estratégias (14 clássicas e 12 agressivas), 130 combinações por mercado. **Com custos, só 1 das 260 ficou positiva nos dois períodos, com 165 operações e resultado indistinguível de sorte.**
 - **Mercado:** gráfico (15m, 1h, 4h, 1D), tendência por tempo, suportes e resistências.
 - **Operar:** compra e venda simuladas com risco definido, stop, alvo e estatísticas.
 - **Robô:** estratégia automática simulada. **Reprovada no teste de 2024 a nov/2026: Bitcoin −9,0%, euro/dólar −18,6%, com custos.** Não copie com dinheiro real.

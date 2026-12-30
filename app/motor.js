@@ -125,4 +125,4 @@ function simular(A, cfg, inicio = 0, bloqueios = []) {
   }
   return { ops, pos, saldo, pendente: pend, nDia, saldoDia };
 }
-if (typeof module !== 'undefined') module.exports = { analisar, avaliar, simular, CFG, CFG_EUR, ema, M15, HORA };
+if (typeof module !== 'undefined') module.exports = { analisar, avaliar, simular, CFG, CFG_EUR, ema, rsi, atrAdx, M15, HORA };

@@ -1,13 +1,14 @@
 // Compara as estratégias clássicas no histórico, com custos. Uso: node ranking.js btc.json eur.json saida.json
 const fs = require('fs'), M = require('../app/motor.js'); Object.assign(globalThis, M, require('../app/indicacao.js'));
-const { SAIDAS, ESTRATEGIAS, preparar } = require('../app/estrategias.js'), CORTE = Date.UTC(2024, 0, 1);
-function rodar(X, sinal, saida, cfg, forex) {
-  const v = X.A.v, H = X.H, tx = cfg.taxa_pct / 100, sl = cfg.slippage_pct / 100, per = [[], []]; let livre = 8000;
-  for (let j = 2100; j < H.c.length - 26; j++) {
-    const i = X.fim[j]; if (i < livre || (v[i][0] + M15) % HORA) continue;
-    const s = sinal(X, j); if (!s) continue;
+const { SAIDAS, SAIDAS_AGR, ESTRATEGIAS, AGRESSIVAS, preparar, prepararAgr } = require('../app/estrategias.js'), CORTE = Date.UTC(2024, 0, 1);
+// g: velas do sinal; v: velas de 15 min; fim[j]: índice em v da última vela de 15 min de g[j]
+function rodar(v, g, atr, fim, sinal, saida, cfg, forex, ms) {
+  const tx = cfg.taxa_pct / 100, sl = cfg.slippage_pct / 100, per = [[], []]; let livre = 8000;
+  for (let j = 2100; j < g.length - 1; j++) {
+    const i = fim[j]; if (i < livre || i > v.length - 98 || v[i][0] + M15 !== g[j][0] + ms) continue;
+    const s = sinal(j); if (!s) continue;
     const hr = (v[i][0] + M15) % 86400000 / HORA; if (forex && !(hr >= 7 && hr < 17)) continue;
-    const e = v[i+1][1] * (1 + s * sl), dist = saida.stop * H.atr[j], stop = e - s * dist, alvo = e + s * dist * saida.alvo; let sai, m = i + 1;
+    const e = v[i+1][1] * (1 + s * sl), dist = saida.stop * atr[j], stop = e - s * dist, alvo = e + s * dist * saida.alvo; let sai, m = i + 1;
     for (; m < i + 97; m++) {
       if (s * ((s > 0 ? v[m][3] : v[m][2]) - stop) <= 0) { sai = (s > 0 ? Math.min(v[m][1], stop) : Math.max(v[m][1], stop)) * (1 - s * sl); break; }
       if (s * ((s > 0 ? v[m][2] : v[m][3]) - alvo) >= 0) { sai = alvo; break; }
@@ -22,11 +23,15 @@ const est = a => { const n = a.length, m = a.reduce((x, y) => x + y, 0) / n, d =
 if (require.main === module) {
   const [, , fb, fe, out] = process.argv, R = {};
   for (const [k, f, cfg] of [['btc', fb, M.CFG], ['eur', fe, M.CFG_EUR]]) {
-    const X = preparar(M.analisar(JSON.parse(fs.readFileSync(f)))); R[k] = [];
-    for (const id in ESTRATEGIAS) for (const s in SAIDAS) { const p = rodar(X, ESTRATEGIAS[id][1], SAIDAS[s], cfg, k === 'eur'); R[k].push({ id, saida: s, ajuste: est(p[0]), teste: est(p[1]), total: est([...p[0], ...p[1]]) }); }
+    const v = JSON.parse(fs.readFileSync(f)), X = preparar(M.analisar(v)), H = X.H, fx = k === 'eur'; R[k] = [];
+    const add = (id, s, tf, p, zero) => R[k].push({ id, saida: s, tf, ajuste: est(p[0]), teste: est(p[1]), total: est([...p[0], ...p[1]]), bruto: est([...zero[0], ...zero[1]]).r });
+    const livreC = { ...cfg, taxa_pct: 0, slippage_pct: 0 }, testar = (id, s, tf, ...a) => add(id, s, tf, rodar(...a, cfg, fx, tf === '15m' ? M15 : HORA), rodar(...a, livreC, fx, tf === '15m' ? M15 : HORA));
+    for (const id in ESTRATEGIAS) for (const s in SAIDAS) testar(id, s, '1h', v, H.g, H.atr, X.fim, j => ESTRATEGIAS[id][1](X, j), SAIDAS[s]);
+    const q = { '15m': [prepararAgr(v), v.map((_, i) => i)], '1h': [prepararAgr(H.g), X.fim] };
+    for (const id in AGRESSIVAS) for (const tf of AGRESSIVAS[id][2] ? ['15m'] : ['15m', '1h']) for (const s in SAIDAS_AGR) { const [Y, fim] = q[tf]; testar(id, s, tf, v, Y.g, Y.atr, fim, j => AGRESSIVAS[id][1](Y, j), SAIDAS_AGR[s]); }
     R[k].forEach(x => x.ok = x.ajuste.r > 0 && x.teste.r > 0); R[k].sort((a, b) => b.total.r - a.total.r);
     console.log(k, 'positivas nos dois períodos:', R[k].filter(x => x.ok).length, 'de', R[k].length);
-    R[k].forEach((x, i) => (i < 10 || x.ok) && console.log(x.id.padEnd(9), x.saida.padEnd(6), ...['ajuste', 'teste', 'total'].map(p => `${p}: n${x[p].n} R${x[p].r} t${x[p].t} ac${x[p].acerto}`)));
+    R[k].forEach((x, i) => (i < 12 || x.ok) && console.log(x.id.padEnd(9), x.tf, x.saida.padEnd(6), 'bruto', x.bruto, ...['ajuste', 'teste', 'total'].map(p => `${p}: n${x[p].n} R${x[p].r} t${x[p].t} ac${x[p].acerto}`)));
   }
   fs.writeFileSync(out, JSON.stringify(R));
 }

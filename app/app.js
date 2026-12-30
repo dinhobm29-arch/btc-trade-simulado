@@ -120,7 +120,8 @@ function recalcular(k) {
     d.id = id; d.A = A; d.robo = r; d.atr = A.h1.atr[A.h1.ult[i]]; d.lados = [1, -1].map(s => avaliar(A, i, s)); d.nivel = [A.h1.max24[A.h1.ult[i]], A.h1.min24[A.h1.ult[i]]];
     let q = i; while ((f[q][0] + M15) % HORA) q--;
     const X = preparar(A), ia = d.ind, j = A.h1.ult[q]; d.ind = votar(A, X.T, q);
-    d.sinais = Object.fromEntries(Object.entries(ESTRATEGIAS).map(([e, x]) => [e, x[1](X, j)]));
+    d.sinais = Object.fromEntries(Object.entries(ESTRATEGIAS).map(([e, x]) => [e + '1h', x[1](X, j)]));
+    for (const [tf, Y] of [['15m', prepararAgr(f)], ['1h', prepararAgr(A.h1.g.slice(0, j + 1))]]) for (const e in AGRESSIVAS) d.sinais[e + tf] = AGRESSIVAS[e][1](Y, Y.g.length - 1);
     if (ia && ia.lado !== d.ind.lado && d.ind.lado) avisar(`${M.nome}: indicação mudou para ${d.ind.lado > 0 ? 'COMPRA' : 'VENDA'}`);
     if (antes && r.ops.length > antes.ops.length) avisar(`Robô (${M.nome}): saiu por ${r.ops[r.ops.length-1].motivo}, ${sg(r.ops[r.ops.length-1].resultado)} USDT`);
     else if (antes && r.pendente && !antes.pendente) avisar(`Robô (${M.nome}): sinal de ${r.pendente.s > 0 ? 'compra' : 'venda'}`);
@@ -209,9 +210,9 @@ function telaIndicacao() {
 }
 function telaRanking() {
   const r = rk[at], s = D[at].sinais || {}; if (!r) return por('#ranking', '');
-  const vistos = new Set(), m = r.filter(x => !vistos.has(x.id) && vistos.add(x.id)), ok = r.filter(x => x.ok).length, p = x => `<b class="${cor(x.r)}">${sg(100 * x.r, 1)}%</b>`;
-  por('#ranking', `<div class="aviso">${ok ? `${ok} de ${r.length} combinações ficaram positivas nos dois períodos. Ainda pode ser sorte.` : `⚠ <b>Nenhuma das ${r.length} combinações lucrou nos dois períodos</b>, com custos. A primeira do ranking é a menos ruim, não uma vencedora.`}</div>
-  <p class="s">Resultado médio por operação, em % do valor arriscado. Cada estratégia aparece com sua melhor forma de saída.</p>${m.map((x, i) => `<div class="it"><span>${i + 1}. ${ESTRATEGIAS[x.id][0]}<br><span class="s">${SAIDAS[x.saida].nome} · ${n(x.total.n)} operações · acerto ${n(x.total.acerto)}%${s[x.id] ? ` · <b style="color:var(--tx)">sinal agora: ${s[x.id] > 0 ? '▲ compra' : '▼ venda'}</b>` : ''}</span></span><span>${p(x.total)}<br><span class="s">até 2023 ${sg(100 * x.ajuste.r, 1)}<br>desde 2024 ${sg(100 * x.teste.r, 1)}</span></span></div>`).join('')}`);
+  const vistos = new Set(), m = r.filter(x => !vistos.has(x.id) && vistos.add(x.id)), ok = r.filter(x => x.ok).length, br = r.filter(x => x.bruto > 0).length, p = x => `<b class="${cor(x.r)}">${sg(100 * x.r, 1)}%</b>`;
+  por('#ranking', `<div class="aviso">${ok ? `⚠ <b>Só ${ok} de ${r.length} combinações ${ok > 1 ? 'ficaram positivas' : 'ficou positiva'} nos dois períodos.</b> Entre tantas testadas, isso ainda pode ser sorte.` : `⚠ <b>Nenhuma das ${r.length} combinações lucrou nos dois períodos</b>, com custos. A primeira do ranking é a menos ruim, não uma vencedora.`} Sem custos, ${br} ficariam positivas: as taxas consomem a vantagem.</div>
+  <p class="s">Resultado médio por operação, em % do valor arriscado. Cada estratégia aparece com sua melhor forma de saída.</p>${m.map((x, i) => `<div class="it"><span>${i + 1}. ${(ESTRATEGIAS[x.id] || AGRESSIVAS[x.id])[0]}<br><span class="s">${AGRESSIVAS[x.id] ? 'Agressiva · ' : ''}velas de ${x.tf === '1h' ? '1 hora' : '15 min'} · ${SAIDAS_AGR[x.saida].nome} · ${n(x.total.n)} operações · acerto ${n(x.total.acerto)}%${s[x.id + x.tf] ? ` · <b style="color:var(--tx)">sinal agora: ${s[x.id + x.tf] > 0 ? '▲ compra' : '▼ venda'}</b>` : ''}</span></span><span>${p(x.total)}<br><span class="s">até 2023 ${sg(100 * x.ajuste.r, 1)}<br>desde 2024 ${sg(100 * x.teste.r, 1)}<br>sem custos ${sg(100 * x.bruto, 1)}</span></span></div>`).join('')}`);
 }
 function telaPlano() {
   const d = D[at], M = MERCADOS[at], c = est.conta[at]; if (!d.A) return;
