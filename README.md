@@ -4,6 +4,7 @@ App para celular e computador: https://dinhobm29-arch.github.io/btc-trade-simula
 Bitcoin, euro/dólar, mini índice e mini dólar. Tudo com dinheiro fictício: não envia ordens nem usa conta de corretora.
 
 - **Mercado:** sinal de entrada (compre, venda ou aguarde) com stop, alvo, faixa projetada e resultado histórico do gatilho; gráfico e leitura do mercado.
+- **Melhor do momento:** classifica o mercado (tendência ou lateral, calmo ou agitado) e usa a estratégia com melhor histórico nessa situação. **No teste mês a mês, não superou o gatilho fixo em nenhum mercado.** Escolha feita com dados até nov/2026 (`ferramentas/adaptativo.js`).
 - **Operar:** compra e venda simuladas, desempenho, alertas de preço e avisos no celular pelo ntfy (segredo `NTFY_TOPICO`).
 - **Estratégias:** ranking de 26 estratégias com custos e robô simulado. **Nenhuma tem vantagem estatisticamente comprovada.** Robô reprovado de 2024 a nov/2026: Bitcoin −9,0%, euro/dólar −18,6%.
 - **Notícias:** manchetes e agenda econômica.

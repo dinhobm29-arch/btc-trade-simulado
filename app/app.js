@@ -10,7 +10,7 @@ const por = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTM
 
 const APIS = ['https://data-api.binance.vision', 'https://api.binance.com'], CHAVE = 'daytrade-2', CAPITAL = 10000;
 const D = {}; for (const k in MERCADOS) D[k] = { velas: [], preco: null, lidos: 0 };
-let est, at = 'btc', tempo = '1h', infos = { gerado: 0, itens: [], agenda: null }, bt = {}, cal = {}, rk = {}, wsOk = 0;
+let est, at = 'btc', tempo = '1h', infos = { gerado: 0, itens: [], agenda: null }, bt = {}, cal = {}, rk = {}, ad = {}, wsOk = 0;
 
 function contaNova() { return { saldo: CAPITAL, pos: null, ops: [] }; }
 function carregar() {
@@ -132,7 +132,7 @@ function recalcular(k) {
     const X = preparar(A), j = A.h1.ult[q]; d.ind = votar(A, X.T, q);
     d.sinais = Object.fromEntries(Object.entries(ESTRATEGIAS).map(([e, x]) => [e + '1h', x[1](X, j)]));
     for (const [tf, Y] of [['15m', prepararAgr(f)], ['1h', prepararAgr(A.h1.g.slice(0, j + 1))]]) for (const e in AGRESSIVAS) d.sinais[e + tf] = AGRESSIVAS[e][1](Y, Y.g.length - 1);
-    const en = d.ent = entrada(M, A, X); luzes();
+    const en = d.ent = entrada(M, A, est.modo === 'fixo' ? null : ad[k]?.escolha, X); d.X = X; luzes();
     if (en.lado && vale(k) && est.visto[k] !== en.t) { est.visto[k] = en.t; salvar(); avisar(`${en.lado > 0 ? '▲ COMPRE' : '▼ VENDA'} ${M.nome} agora: ${n(d.preco, M.casas)}`, true); }
     if (antes && r && r.ops.length > antes.ops.length) avisar(`Robô (${M.nome}): saiu por ${r.ops[r.ops.length-1].motivo}, ${sg(r.ops[r.ops.length-1].resultado)} ${M.moeda}`);
     else if (antes && r.pendente && !antes.pendente) avisar(`Robô (${M.nome}): sinal de ${r.pendente.s > 0 ? 'compra' : 'venda'}`);
@@ -208,7 +208,7 @@ function telaLeitura() {
 function telaIndicacao() {
   const d = D[at], M = MERCADOS[at], x = d.ind, en = d.ent; if (!en) return;
   const f = v => n(v, M.casas), fg = v => n(v, M.casasG), ab = M.aberto(Date.now()), on = vale(at) && ab, L = en.lado, cone = cal[at]?.[4] ? cal[at] : null;
-  const c = rk[at]?.find(r => r.id === M.alerta.id && r.saida === M.alerta.saida && r.tf === '1h'), a = x.itens.filter(i => i[1] > 0).length, b = x.itens.filter(i => i[1] < 0).length;
+  const fixo = est.modo === 'fixo' || !ad[at], c = fixo ? rk[at]?.find(r => r.id === M.alerta.id && r.saida === M.alerta.saida && r.tf === '1h')?.total : en.c, w = ad[at]?.teste, a = x.itens.filter(i => i[1] > 0).length, b = x.itens.filter(i => i[1] < 0).length;
   const prox = Math.ceil(Date.now() / HORA) * HORA, min = Math.max(1, Math.ceil((prox - Date.now()) / 60000)), resta = Math.ceil((en.t + (M.par ? 60 : 100) * 60000 - Date.now()) / 60000);
   const risco = est.robo[at].bloqueios.find(q => q[0] <= Date.now() + HORA && Date.now() <= q[1]);
   por('#indicacao', `${on ? `<div class="ent ${L > 0 ? 'cpr' : 'vnd'}"><div class="ver">${L > 0 ? '▲ COMPRE AGORA' : '▼ VENDA AGORA'}</div><div>Sinal das ${hora(en.t).slice(-5)}, vale por mais ${resta} min</div></div>
@@ -216,8 +216,9 @@ function telaIndicacao() {
     : `<div class="ent"><div class="ver">◆ AGUARDE</div><div>${ab ? `Sem entrada agora. Próxima análise em ${min} min.` : 'Mercado fechado.'}</div></div>`}
   ${risco ? `<div class="aviso" style="margin:10px 0 0">⚠ Cuidado: ${esc(risco[2])}. O preço pode dar saltos.</div>` : ''}
   <div class="fx"><b>Para que lado pende:</b> ${a > b + 1 ? 'compra' : b > a + 1 ? 'venda' : 'indefinido'} (${a} ferramentas para compra, ${b} para venda)${cone && ab ? `<br><b>Projeção:</b> próximas 4 horas entre ${fg(x.preco + cone[4].lo * x.atr)} e ${fg(x.preco + cone[4].hi * x.atr)}; ${M.b3 ? 'um pregão' : '24 horas'} entre ${fg(x.preco + cone[24].lo * x.atr)} e ${fg(x.preco + cone[24].hi * x.atr)}. Acerta a faixa em cerca de 8 de cada 10 vezes.` : ''}</div>
-  <div class="fx"><b>Gatilho:</b> ${en.nome}.${c ? ` No histórico, em ${n(c.total.n)} sinais, ${n(c.total.acerto)}% deram lucro. Na média, ${Math.abs(c.total.r) < .005 ? 'ficou no zero a zero' : `${c.total.r > 0 ? 'ganhou' : 'perdeu'} ${n(100 * Math.abs(c.total.r), 1)}% do valor arriscado`}, já com custos. ${c.total.r > 0 ? '⚠ Pode ser sorte: treine antes.' : '⚠ Use só para treinar.'}` : ''}</div>
-  ${en.passado.length ? `<h3>Últimos sinais</h3>${en.passado.slice(-5).reverse().map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} em ${f(o.entrada)}<br><span class="s">${hora(o.t)}</span></span><span class="${cor(o.r || 0)}">${o.motivo === 'aberta' ? 'Em andamento' : `${o.motivo === 'alvo' ? 'Alvo' : o.motivo === 'stop' ? 'Stop' : 'Saiu no tempo'}<br>${sg(100 * o.r, 0)}% do risco`}</span></div>`).join('')}` : ''}`);
+  <div class="fx">${fixo ? `<b>Gatilho fixo:</b> ${nomeDe(M.alerta.id)}.` : `<b>Mercado agora:</b> ${SITUACOES[en.sit]}.<br><b>Melhor estratégia nessa situação:</b> ${en.c ? nomeDe(en.c.id) + '.' : 'nenhuma deu resultado positivo, então o app não indica entrada.'}`}${c ? ` No histórico, em ${n(c.n)} sinais, ${n(c.acerto)}% deram lucro e a média foi ${sg(100 * c.r, 1)}% do valor arriscado, com custos.${fixo ? '' : ' É a melhor entre 25 estratégias, então esse número costuma ser otimista.'}` : ''}</div>
+  ${w ? `<div class="fx"><b>Teste da troca automática,</b> mês a mês desde ${new Date(ad[at].desde).toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric', timeZone: 'UTC' })}, só com dados do passado:<br>Melhor do momento: <b class="${cor(w.situacao.r)}">${sg(100 * w.situacao.r, 1)}%</b> por operação · Gatilho fixo: <b class="${cor(w.fixo.r)}">${sg(100 * w.fixo.r, 1)}%</b><br><span class="s">Em % do valor arriscado, com custos. O fixo leva vantagem, porque foi escolhido já conhecendo parte desse período.</span></div>` : ''}
+  ${en.passado.length ? `<h3>Últimos sinais</h3>${en.passado.slice(-5).reverse().map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} em ${f(o.entrada)}<br><span class="s">${hora(o.t)} · ${nomeDe(o.id)}</span></span><span class="${cor(o.r || 0)}">${o.motivo === 'aberta' ? 'Em andamento' : `${o.motivo === 'alvo' ? 'Alvo' : o.motivo === 'stop' ? 'Stop' : 'Saiu no tempo'}<br>${sg(100 * o.r, 0)}% do risco`}</span></div>`).join('')}` : ''}`);
   const t = $('#treinar'); t.hidden = !on || !!est.conta[at].pos; t.textContent = `Treinar esta ${L > 0 ? 'compra' : 'venda'} com dinheiro fictício`;
   por('#votos', x.itens.map(i => `<div class="it"><span>${i[0]}</span><span class="${cor(i[1])}">${i[1] > 0 ? '▲ Compra' : i[1] < 0 ? '▼ Venda' : '◆ Neutro'}</span></div>`).join(''));
 }
@@ -290,6 +291,7 @@ $('#mercados').onclick = e => { const k = e.target.dataset.m; if (!k || k === at
 $('#tempos').onclick = e => { const t = e.target.dataset.t; if (!t) return; tempo = t; escolher('#tempos button', 't', t); grafico(); };
 $$('.op').forEach(g => g.onclick = e => { const v = e.target.dataset.v; if (!v) return; est.op[g.dataset.k] = +v; salvar(); g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.target)); telaPlano(); });
 $('#enc').onclick = () => { if (est.conta[at].pos && MERCADOS[at].aberto(Date.now())) encerrar(at, D[at].preco, 'manual'); };
+$('#modo').onclick = e => { const v = e.target.dataset.v; if (!v) return; est.modo = v; salvar(); escolher('#modo button', 'v', v); for (const k in D) if (D[k].A) D[k].ent = entrada(MERCADOS[k], D[k].A, v === 'fixo' ? null : ad[k]?.escolha, D[k].X); luzes(); telaIndicacao(); };
 $('#treinar').onclick = () => { const q = D[at].ent; est.op.stop = q.S.stop; est.op.alvo = q.S.alvo; opcoes(); const l = q.lado; $('nav [data-ir=operar]').click(); if (l) abrir(l); };
 $('#comprar').onclick = () => abrir(1); $('#vender').onclick = () => abrir(-1);
 $('#fAlerta').onsubmit = e => { e.preventDefault(); const s = $('#iAlerta').value.trim(), p = +(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : at === 'btc' ? s.replace(/\.(?=\d{3}(\D|$))/g, '') : s), at0 = D[at].preco;
@@ -307,9 +309,9 @@ $('nav').onclick = e => { const a = e.target.dataset.ir; if (!a) return; documen
 document.addEventListener('visibilitychange', () => { if (document.hidden) return salvar(); for (const k in D) { D[k].sinc = false; ciclo(k); } lerInfos(); conectar(); });
 
 (async () => {
-  est = carregar(); salvar(); telaAvisos(); criarGrafico();
+  est = carregar(); salvar(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
   opcoes();
-  [bt, cal, rk] = await Promise.all(['backtest', 'calibragem', 'ranking'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
+  [bt, cal, rk, ad] = await Promise.all(['backtest', 'calibragem', 'ranking', 'adaptativo'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
   await lerInfos(); conectar(); await ciclo('btc'); for (const k of ['eur', 'dol', 'ind']) ciclo(k);
   setInterval(() => { if (document.hidden) return; for (const k in D) if (!MERCADOS[k].par ? Date.now() - D[k].lidos > 120000 : Date.now() - wsOk > 20000 || !D[k].A || D[k].erro) ciclo(k); telaTopo(); luzes(); if (D[at].ent) telaIndicacao(); salvar(); }, 15000);
   setInterval(lerInfos, 600000);

@@ -19,7 +19,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", 
 arq = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "ibov.json")
 try:
     velas, ultimo = ibov.buscar()
-    x = {"ultimo": ultimo, "velas": velas[-2500:]}
+    x = {"ultimo": ultimo, "velas": velas[-3500:]}
     print("Ibovespa:", len(velas), "velas até", dados.data(ultimo), "UTC")
 except Exception as e:
     print(f"::warning::Ibovespa: {e}")

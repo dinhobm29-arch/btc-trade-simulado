@@ -1,6 +1,7 @@
 // Envia ao celular (ntfy) os sinais de entrada da última hora. Roda no GitHub a cada 15 min; não repete aviso.
 // Uso: NTFY_TOPICO=codigo node avisar.js [--teste]
 require('./nucleo.js'); const fs = require('fs'), path = require('path');
+const escolhas = JSON.parse(fs.readFileSync(path.join(__dirname, '../app/adaptativo.json')));
 const topico = (process.env.NTFY_TOPICO || '').trim(), URL_APP = 'https://dinhobm29-arch.github.io/btc-trade-simulado/';
 const num = (x, c) => x.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }), h = t => new Date(t).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 async function velas(M) {
@@ -17,10 +18,10 @@ async function enviar(title, message, tags) {
   const ja = topico ? (await (await fetch(`https://ntfy.sh/${topico}/json?poll=1&since=4h`)).text()).split('\n').filter(Boolean).map(l => JSON.parse(l).title) : [];
   if (topico && process.argv.includes('--teste')) await enviar('Avisos ligados', 'Você vai receber aqui os sinais de entrada do app. São só para treino.', ['white_check_mark']);
   for (const k in MERCADOS) try {
-    const M = MERCADOS[k], v = (await velas(M)).slice(0, -1), e = entrada(M, analisar(v)), idade = Math.round((Date.now() - e.t) / 60000);
+    const M = MERCADOS[k], v = (await velas(M)).slice(0, -1), e = entrada(M, analisar(v), escolhas[k].escolha), idade = Math.round((Date.now() - e.t) / 60000);
     const nome = e.lado > 0 ? 'COMPRA' : 'VENDA', titulo = `${nome}: ${M.nome} (sinal das ${h(e.t)})`, novo = e.lado && idade < 75;
-    console.log(`${M.nome}: hora ${h(e.t)}, há ${idade} min, sinal ${e.lado}${novo ? ' NOVO' : ''}`);
+    console.log(`${M.nome}: hora ${h(e.t)}, há ${idade} min, mercado ${SITUACOES[e.sit]}, ${e.c ? nomeDe(e.c.id) : 'nenhuma'}, sinal ${e.lado}${novo ? ' NOVO' : ''}`);
     if (!novo || !topico || ja.includes(titulo)) continue;
-    await enviar(titulo, `Entrada ${num(e.preco, M.casas)}\nStop ${num(e.stop, M.casas)}\nAlvo ${num(e.alvo, M.casas)}\n${M.par ? '' : 'Preço com atraso. '}Só para treino com dinheiro fictício.`, [e.lado > 0 ? 'green_circle' : 'red_circle']); console.log('  enviado');
+    await enviar(titulo, `Entrada ${num(e.preco, M.casas)}\nStop ${num(e.stop, M.casas)}\nAlvo ${num(e.alvo, M.casas)}\nEstratégia: ${nomeDe(e.c.id)}\n${M.par ? '' : 'Preço com atraso. '}Só para treino com dinheiro fictício.`, [e.lado > 0 ? 'green_circle' : 'red_circle']); console.log('  enviado');
   } catch (e) { console.log(`::warning::${k}: ${e.message}`); }
 })().catch(e => { console.log('::warning::' + e.message); process.exitCode = 1; });
