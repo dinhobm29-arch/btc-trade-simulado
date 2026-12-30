@@ -1,13 +1,13 @@
 # Day trade simulado
 App para celular e computador: https://dinhobm29-arch.github.io/btc-trade-simulado/
 
-Bitcoin, euro/dólar, mini índice e mini dólar. Tudo com dinheiro fictício: não envia ordens nem usa conta de corretora.
+15 mercados: mini índice, mini dólar, dez criptomoedas, dólar/real, euro/dólar e ouro. Simulador com carteira única em reais. Tudo com dinheiro fictício: não envia ordens nem usa conta de corretora.
 
-- **Início:** saldos de treino, os quatro mercados com a situação do sinal, agenda e notícias. **Conta:** nome, instalação e avisos.
+- **Início:** saldo, ganhos e perdas em reais, sinais do momento, todos os mercados com a situação do sinal, agenda e notícias. **Conta:** nome, instalação e avisos.
 - **Painel do sinal (Análise, Operar e Estratégias):** aguarde, compre/venda agora, segure ou saia agora, com stop, alvo e horário limite.
 - **Análise:** motivo do sinal, faixa projetada, resultado histórico, gráfico e leitura do mercado.
 - **Melhor do momento:** classifica o mercado (tendência ou lateral, calmo ou agitado) e usa a estratégia com melhor histórico nessa situação. **No teste mês a mês, não superou o gatilho fixo em nenhum mercado.** Escolha feita com dados até nov/2026 (`ferramentas/adaptativo.js`).
-- **Operar:** compra e venda simuladas, desempenho, alertas de preço e avisos no celular pelo ntfy (segredo `NTFY_TOPICO`).
+- **Operar:** compra e venda simuladas, soma de ganhos e perdas por período e por mercado, extrato, alertas de preço e avisos no celular pelo ntfy (segredo `NTFY_TOPICO`).
 - **Estratégias:** ranking de 26 estratégias com custos e robô simulado. **Nenhuma tem vantagem estatisticamente comprovada.** Robô reprovado de 2024 a nov/2026: Bitcoin −9,0%, euro/dólar −18,6%.
 
 ## Limites

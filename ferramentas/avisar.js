@@ -17,7 +17,7 @@ async function enviar(title, message, tags) {
   if (!topico) console.log('Avisos desligados: falta o segredo NTFY_TOPICO.');
   const ja = topico ? (await (await fetch(`https://ntfy.sh/${topico}/json?poll=1&since=12h`)).text()).split('\n').filter(Boolean).map(l => JSON.parse(l).title) : [];
   if (topico && process.argv.includes('--teste')) await enviar('Avisos ligados', 'Você vai receber aqui a hora de entrar e a hora de sair. São só para treino.', ['white_check_mark']);
-  for (const k in MERCADOS) try {
+  for (const k in MERCADOS) if (!MERCADOS[k].extra) try { // os mercados extras só avisam dentro do app
     const M = MERCADOS[k], v = await velas(M), e = entrada(M, analisar(v.slice(0, -1)), escolhas[k].escolha), { fase, op } = seguir(M, e, v, Date.now(), 2 * M15);
     console.log(`${M.nome}: análise das ${h(e.t)}, mercado ${SITUACOES[e.sit]}, ${e.c ? nomeDe(e.c.id) : 'nenhuma'}, fase ${fase}`);
     if (fase !== 'entrar' && fase !== 'sair') continue;

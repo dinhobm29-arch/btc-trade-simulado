@@ -5,11 +5,18 @@ const diaUtil = t => { const d = new Date(t).getUTCDay(); return d > 0 && d < 6 
 // Custos da B3 estimados: 1 tick de execução por lado mais corretagem e taxas. Dólar em pontos (R$ por US$ 1.000).
 const CFG_IND = { ...CFG, vender: true, taxa_pct: 0.0015, slippage_pct: 0.003, alavancagem_max: 20, contrato: 0.2 };
 const CFG_DOL = { ...CFG, vender: true, taxa_pct: 0.002, slippage_pct: 0.009, alavancagem_max: 20, contrato: 10 };
+const CFG_CRI = { ...CFG, vender: true, slippage_pct: 0.05 }, CFG_BRL = { ...CFG, vender: true, taxa_pct: 0.01, slippage_pct: 0.02, alavancagem_max: 5 };
+const cripto = (par, nome, casas) => ({ alerta: { id: 'consenso', saida: 'larga' }, par, nome, casas, casasG: casas, moeda: 'USDT', cfg: CFG_CRI, aberto: () => true, margem: 6000, min: 4500, entrar: () => true, fecha: null, dia: 96, corte: Date.UTC(2024, 0, 1), per: ['até 2023', 'desde 2024'], aquece: 8000, noticias: 'btc', extra: true });
 const MERCADOS = {
   btc: { alerta: { id: 'consenso', saida: 'larga' }, par: 'BTCUSDT', nome: 'Bitcoin', casas: 2, casasG: 0, moeda: 'USDT', cfg: CFG, aberto: () => true, margem: 8200, robo: true, entrar: () => true, fecha: null, dia: 96, corte: Date.UTC(2024, 0, 1), per: ['até 2023', 'desde 2024'], aquece: 8000 },
   eur: { alerta: { id: 'consenso', saida: 'larga' }, par: 'EURUSDT', nome: 'Euro/Dólar', casas: 4, casasG: 4, moeda: 'USDT', cfg: CFG_EUR, aberto: forexAberto, margem: 11900, robo: true, entrar: t => hUTC(t) >= 7 && hUTC(t) < 17, fecha: 20, dia: 96, corte: Date.UTC(2024, 0, 1), per: ['até 2023', 'desde 2024'], aquece: 8000 },
   ind: { alerta: { id: 'tres', saida: 'curta' }, nome: 'Mini índice', casas: 0, casasG: 0, moeda: 'R$', cfg: CFG_IND, aberto: t => diaUtil(t) && hUTC(t) >= 13 && hUTC(t) < 21, min: 1200, entrar: t => hUTC(t) >= 14 && hUTC(t) <= 19, fecha: 'dia', dia: 28, corte: Date.UTC(2026, 0, 1), per: ['2025', '2026'], aquece: 2400, b3: true, noticias: 'eur' },
-  dol: { alerta: { id: 'super', saida: 'larga' }, par: 'USDTBRL', escala: 1000, nome: 'Mini dólar', casas: 1, casasG: 0, moeda: 'R$', cfg: CFG_DOL, aberto: t => diaUtil(t) && hUTC(t) >= 12 && hUTC(t) < 21, margem: 12000, min: 1500, entrar: t => hUTC(t) >= 13 && hUTC(t) <= 19, fecha: 'dia', dia: 36, corte: Date.UTC(2024, 0, 1), per: ['até 2023', 'desde 2024'], aquece: 8000, b3: true, noticias: 'eur' } };
+  dol: { alerta: { id: 'super', saida: 'larga' }, par: 'USDTBRL', escala: 1000, nome: 'Mini dólar', casas: 1, casasG: 0, moeda: 'R$', cfg: CFG_DOL, aberto: t => diaUtil(t) && hUTC(t) >= 12 && hUTC(t) < 21, margem: 12000, min: 1500, entrar: t => hUTC(t) >= 13 && hUTC(t) <= 19, fecha: 'dia', dia: 36, corte: Date.UTC(2024, 0, 1), per: ['até 2023', 'desde 2024'], aquece: 8000, b3: true, noticias: 'eur' },
+  eth: cripto('ETHUSDT', 'Ethereum', 2), sol: cripto('SOLUSDT', 'Solana', 2), xrp: cripto('XRPUSDT', 'XRP', 4), bnb: cripto('BNBUSDT', 'BNB', 2), doge: cripto('DOGEUSDT', 'Dogecoin', 5),
+  ada: cripto('ADAUSDT', 'Cardano', 4), link: cripto('LINKUSDT', 'Chainlink', 3), avax: cripto('AVAXUSDT', 'Avalanche', 3), ltc: cripto('LTCUSDT', 'Litecoin', 2),
+  ouro: { ...cripto('PAXGUSDT', 'Ouro', 2), noticias: 'eur' },
+  brl: { ...cripto('USDTBRL', 'Dólar/Real', 4), moeda: 'R$', cfg: CFG_BRL, noticias: 'eur' } };
+const GRUPOS = [['B3', ['ind', 'dol']], ['Criptomoedas', ['btc', 'eth', 'sol', 'xrp', 'bnb', 'doge', 'ada', 'link', 'avax', 'ltc']], ['Moedas e ouro', ['brl', 'eur', 'ouro']]];
 const diaDe = t => Math.floor(t / 86400000);
 const fimDoPregao = (M, v, m) => M.fecha === 'dia' ? !v[m+1] || diaDe(v[m+1][0]) !== diaDe(v[m][0]) : M.fecha ? (v[m][0] + M15) % 86400000 === M.fecha * HORA : false;
 // Percorre um sinal no histórico, com custos. Uma operação por vez; stop e alvo juntos contam como stop.
@@ -76,4 +83,4 @@ function seguir(M, en, velas, agora, folga = M15) {
 // Próxima hora cheia em que o mercado aceita entrada.
 function proximaAnalise(M, agora) { let t = Math.floor(agora / HORA) * HORA; for (let i = 0; i < 240; i++) { t += HORA; if (M.entrar(t) && M.aberto(t)) return t; } return null; }
 const nomeDe = id => (ESTRATEGIAS[id] || AGRESSIVAS[id])[0];
-if (typeof module !== 'undefined') module.exports = { MERCADOS, percorrer, entrada, limite, seguir, semAlvo, VALIDADE, proximaAnalise, diaDe, SITUACOES, situacao, nomeDe, CFG_IND, CFG_DOL };
+if (typeof module !== 'undefined') module.exports = { MERCADOS, GRUPOS, percorrer, entrada, limite, seguir, semAlvo, VALIDADE, proximaAnalise, diaDe, SITUACOES, situacao, nomeDe, CFG_IND, CFG_DOL };
