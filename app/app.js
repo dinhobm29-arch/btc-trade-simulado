@@ -32,8 +32,7 @@ const testeRapido = (t, o = {}) => ({ inicio: t, fim: t + 7 * 86400000, modo: 'r
 function recomecar(e) {
   const t = Date.now(); localStorage.setItem(ANTES, JSON.stringify(e)); // se não conseguir guardar, não zera
   Object.assign(e, { capital: CAPITAL, ultima: null, conta: {}, robo: {}, zerado: t,
-    auto: testeRapido(t), modo: 'fixo', rapido: 1,
-    agente: { inicio: t, capital: CAPITAL, risco: .5, fx: {} } });
+    auto: null, modo: 'fixo', rapido: 1, soAgente: 1, agente: { inicio: t, capital: CAPITAL, risco: .5, fx: {} } });
   for (const k in MERCADOS) { e.conta[k] = contaNova(); e.robo[k] = { inicio: t, bloqueios: [] }; }
 }
 let zerou = false;
@@ -50,7 +49,9 @@ function carregar() {
   const a = e.auto; if (a && !a.parado && a.inicio === e.zerado && a.modo !== 'rapido' && a.mercados.length < 15) { // 1ª versão do recomeço só ligava a B3
     a.mercados = Object.keys(MERCADOS); e.modo = a.modo; if (!a.ops.length) { a.risco = .5; a.inicio = e.zerado = Date.now(); a.fim = a.inicio + 30 * 86400000; } zerou = true; }
   if (!e.rapido && e.auto && !e.auto.parado) { e.autoAntes = e.auto; e.auto = testeRapido(Date.now()); zerou = true; } // pedido do dono do app: testar entradas curtas
-  e.rapido = 1; e.zerado = e.zerado || Date.now(); return e;
+  if (havia && !e.soAgente) { // pedido do dono do app: só o agente, com a regra nova; o que havia fica guardado
+    e.autoAntes = e.auto || e.autoAntes; e.agenteAntes = e.agente; e.auto = null; e.agente = { inicio: Date.now(), capital: e.agente?.capital || CAPITAL, risco: e.agente?.risco || .5, fx: {} }; zerou = true; }
+  e.soAgente = e.rapido = 1; e.zerado = e.zerado || Date.now(); return e;
 }
 function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(est)); } catch {} }
 
@@ -157,8 +158,8 @@ function abrir(lado, sinal) {
 let toastT, som;
 const PIL = g => !g ? '' : g.fase === 'entrar' ? (g.op.lado > 0 ? '▲' : '▼') : g.fase === 'sair' ? '■' : '';
 function luzes() { // atalhos para os mercados com hora de entrar ou de sair
-  const q = Object.keys(MERCADOS).filter(k => !rodando(k) && PIL(D[k].seg)), chip = k => `<button class="pil ${D[k].seg.fase} ${D[k].seg.op.lado < 0 ? 'v' : ''}" data-k="${k}">${PIL(D[k].seg)} ${MERCADOS[k].nome}</button>`;
-  por('#outros', q.filter(k => k !== at).map(chip).join('')); por('#agora', q.length ? q.map(chip).join('') : rodando() ? '<span class="s">O automático cuida das entradas e saídas.</span>' : `<span class="s">${Object.values(D).every(d => d.seg) ? 'Nenhum sinal agora.' : 'Analisando os mercados…'}</span>`);
+  const q = Object.keys(MERCADOS).filter(k => !est.agente && !rodando(k) && PIL(D[k].seg)), chip = k => `<button class="pil ${D[k].seg.fase} ${D[k].seg.op.lado < 0 ? 'v' : ''}" data-k="${k}">${PIL(D[k].seg)} ${MERCADOS[k].nome}</button>`;
+  por('#outros', q.filter(k => k !== at).map(chip).join('')); por('#agora', q.length ? q.map(chip).join('') : rodando() ? '<span class="s">O agente cuida das entradas e saídas.</span>' : `<span class="s">${Object.values(D).every(d => d.seg) ? 'Nenhum sinal agora.' : 'Analisando os mercados…'}</span>`);
 }
 function avisar(m, forte) {
   if (forte && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(forte, { body: m, icon: 'icone-192.png', vibrate: [300, 100, 300] })).catch(() => {});
@@ -266,22 +267,29 @@ function telaLeitura() {
 const variacao = k => { const v = D[k].velas, M = MERCADOS[k]; if (!v.length) return { x: D[k].var24 || 0, v: [] }; let i = Math.max(0, v.length - 96); if (M.b3) { i = v.length - 1; const h = diaDe(v[i][0]); while (i > 0 && diaDe(v[i][0]) === h) i--; } return { x: 100 * (D[k].preco / v[i][4] - 1), v: v.slice(i).map(q => q[4]) }; };
 function telaInicio() {
   if (document.body.dataset.aba !== 'inicio') return;
-  const h = new Date().getHours(), T = est.auto && contaTeste(), feitas = T ? T.ops : opsTodas(), t = totais(feitas), ab = T ? T.aberto : emAberto(), hoje = totais(feitas.filter(o => o.saida_t >= new Date().setHours(0, 0, 0, 0))), sd = (T ? T.saldo : saldo()) + ab, c = (r, v) => `<div><span class="s">${r}</span><b class="${cor(+v.toFixed(2))}">${reais(v)}</b></div>`;
+  const h = new Date().getHours(), T = est.agente ? contaAg() || { ops: [], aberto: 0, saldo: est.agente.capital } : est.auto && contaTeste(), feitas = T ? T.ops : opsTodas(), t = totais(feitas), ab = T ? T.aberto : emAberto(), hoje = totais(feitas.filter(o => o.saida_t >= new Date().setHours(0, 0, 0, 0))), sd = (T ? T.saldo : saldo()) + ab, c = (r, v) => `<div><span class="s">${r}</span><b class="${cor(+v.toFixed(2))}">${reais(v)}</b></div>`;
   por('#saudacao', `${h < 5 || h >= 18 ? 'Boa noite' : h < 12 ? 'Bom dia' : 'Boa tarde'}${est.nome ? ', ' + esc(est.nome) : ''}`);
-  por('#resumo', `<span class="s">${T ? 'Saldo do automático' : 'Saldo do simulador'}</span><div class="gde">${reais(sd, false)}</div><div class="sal">${c('Ganhos', t.g)}${c('Perdas', t.p)}${c('Resultado', t.g + t.p)}</div><div class="sal">${c('Hoje', hoje.g + hoje.p)}${c('Em aberto', ab)}<div><span class="s">Operações</span><b>${t.n}</b></div></div>`);
+  por('#resumo', `<span class="s">${T ? (est.agente ? 'Saldo do agente' : 'Saldo do automático') : 'Saldo do simulador'}</span><div class="gde">${reais(sd, false)}</div><div class="sal">${c('Ganhos', t.g)}${c('Perdas', t.p)}${c('Resultado', t.g + t.p)}</div><div class="sal">${c('Hoje', hoje.g + hoje.p)}${c('Em aberto', ab)}<div><span class="s">Operações</span><b>${t.n}</b></div></div>`);
   luzes(); telaAuto(); telaAgente(); por('#lista', listaMercados());
 }
 const totais = ops => ({ g: ops.reduce((a, o) => a + Math.max(0, o.resultado), 0), p: ops.reduce((a, o) => a + Math.min(0, o.resultado), 0), n: ops.length });
 const linhaMercado = k => { const M = MERCADOS[k], d = D[k], g = d.seg, p = est.conta[k].pos, au = rodando(k), oa = au && opDoAuto(k, g?.op), viva = oa && !oa.fim; const lv = viva ? oa.lado : 0;
   if (!d.preco) return `<button class="mer" data-k="${k}"><b>${M.nome}</b><span></span><span class="s dir">${d.erro ? 'Sem conexão' : 'Carregando…'}</span></button>`;
   const { x, v } = variacao(k), hi = Math.max(...v), lo = Math.min(...v), pts = v.map((y, i) => `${(i / Math.max(1, v.length - 1) * 70 + 1).toFixed(1)} ${(31 - (y - lo) / (hi - lo || 1) * 28).toFixed(1)}`).join('L'), L = g?.op?.lado;
-  const tx = !M.aberto(Date.now()) ? 'Fechado' : !g && !(au && est.auto.modo === 'rapido') ? 'Analisando…' : au ? (viva ? (lv > 0 ? '▲ Comprado' : '▼ Vendido') : 'Aguardando sinal') : g.fase === 'entrar' ? (L > 0 ? '▲ Compre agora' : '▼ Venda agora') : g.fase === 'segurar' ? '● Segure' : g.fase === 'sair' ? '■ Saia agora' : 'Aguarde';
-  return `<button class="mer" data-k="${k}"><span><b>${M.nome}</b><br><span class="pil ${au ? (viva ? 'entrar' : '') : g?.fase || ''} ${(au ? lv : L) < 0 ? 'v' : ''}">${tx}</span>${viva ? `<br><span class="s">Automático: <span class="${cor(oa.resultado)}">${reais(oa.resultado)}</span></span>` : ''}${p ? `<br><span class="s">Sua ${p.lado > 0 ? 'compra' : 'venda'}: <span class="${cor(aberto(k))}">${reais(aberto(k))}</span></span>` : ''}</span>${v.length ? `<svg viewBox="0 0 72 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${pts}" fill="none" stroke="${x < 0 ? '#f0616d' : '#00b894'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>` : '<span></span>'}<span class="dir"><b>${n(d.preco, M.casas)}</b><br><span class="${cor(x)}">${sg(x)}%</span></span></button>`; };
+  const tx = !M.aberto(Date.now()) ? 'Fechado' : est.agente && !au ? 'Fora do agente' : !g && !(au && est.auto?.modo === 'rapido') ? 'Analisando…' : au ? (viva ? (lv > 0 ? '▲ Comprado' : '▼ Vendido') : 'Aguardando sinal') : g.fase === 'entrar' ? (L > 0 ? '▲ Compre agora' : '▼ Venda agora') : g.fase === 'segurar' ? '● Segure' : g.fase === 'sair' ? '■ Saia agora' : 'Aguarde';
+  return `<button class="mer" data-k="${k}"><span><b>${M.nome}</b><br><span class="pil ${au ? (viva ? 'entrar' : '') : g?.fase || ''} ${(au ? lv : L) < 0 ? 'v' : ''}">${tx}</span>${viva ? `<br><span class="s">${est.agente ? 'Agente' : 'Automático'}: <span class="${cor(oa.resultado)}">${reais(oa.resultado)}</span></span>` : ''}${p ? `<br><span class="s">Sua ${p.lado > 0 ? 'compra' : 'venda'}: <span class="${cor(aberto(k))}">${reais(aberto(k))}</span></span>` : ''}</span>${v.length ? `<svg viewBox="0 0 72 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${pts}" fill="none" stroke="${x < 0 ? '#f0616d' : '#00b894'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>` : '<span></span>'}<span class="dir"><b>${n(d.preco, M.casas)}</b><br><span class="${cor(x)}">${sg(x)}%</span></span></button>`; };
 const listaMercados = () => GRUPOS.map(([t, ks]) => `<h3 class="gru">${t}</h3>${ks.map(linhaMercado).join('')}`).join('');
 let demo = null;
 function painelRapido(k) { const o = prontoRapido(est.auto) && opDoAuto(k); return o ? { fase: 'segurar', op: o } : { fase: 'aguardar' }; }
+function painelAgente(k) {
+  const M = MERCADOS[k]; if (!AGENTE.includes(k)) return '<div class="ent"><div class="ver">◆ FORA DO AGENTE</div><div>O agente não opera este mercado: falta histórico diário e o preço chega atrasado ou é aproximado.</div></div>';
+  const c = contaAg(); if (!c) return '<div class="ent"><div class="ver">Calculando…</div></div>'; const o = c.abertas.find(x => x.k === k), x = c.analise[k], f = v => n(v, M.casas);
+  return o ? `<div class="ent ${o.lado > 0 ? 'cpr' : 'vnd'}"><div class="ver">${o.lado > 0 ? '▲ COMPRADO' : '▼ VENDIDO'}</div><div>O agente entrou em ${hora(o.t).slice(0, 5)} e vai sair sozinho. Agora: <b>${reais(o.resultado)}</b></div></div><div class="nv"><div><span class="s">Entrada</span><b>${f(o.entrada)}</b></div><div><span class="s">Sai se chegar a</span><b class="down">${f(o.stopAgora)}</b></div></div>`
+    : `<div class="ent"><div class="ver">◆ AGUARDE</div><div>${leituraDe(k, x)} Próxima decisão: <b>${hora(proxDecisao()).slice(-5)}</b>.</div></div>`;
+}
 function telaSinal() { // painel fixo, igual em todas as abas
   const d = D[at], M = MERCADOS[at], f = v => n(v, M.casas), hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), rap = !demo && est.auto?.modo === 'rapido' && rodando(at), g = demo || (rap ? painelRapido(at) : d.seg), b = $('#treinar');
+  if (est.agente && !demo) { b.hidden = $('#exemplo').hidden = true; $('#semSinal').hidden = false; return por('#sinal', painelAgente(at)); }
   if (!g) { b.hidden = true; return por('#sinal', '<div class="ent"><div class="ver">Calculando…</div></div>'); }
   const { fase, op } = g, L = op?.lado, agora = Date.now(), pos = est.conta[at].pos;
   const niveis3 = () => `<div class="nv"><div><span class="s">Entrada</span><b>${f(op.entrada)}</b></div><div><span class="s">Stop (perda)</span><b class="down">${f(op.stop)}</b></div><div><span class="s">Alvo (ganho)</span><b class="up">${semAlvo(op) ? 'Sem alvo' : f(op.alvo)}</b></div></div><div class="regra"><b>Quando sair:</b> no stop${semAlvo(op) ? '' : ', no alvo'} ou às ${hm(op.ate)}${diaDe(op.ate) !== diaDe(op.t) ? ' de ' + hora(op.ate).slice(0, 5) : ''}, o que vier primeiro.</div>`;
@@ -305,7 +313,7 @@ function telaSinal() { // painel fixo, igual em todas as abas
 // Atualiza a fase do sinal e avisa quando for hora de entrar ou de sair.
 function vigiar(k) {
   const d = D[k], M = MERCADOS[k]; if (!d.ent) return; const { fase, op } = d.seg = seguir(M, d.ent, d.velas, Date.now());
-  const toca = !rodando(k) && (est.sino[k] ?? !M.extra); // com o automático ligado, quem avisa é ele
+  const toca = !est.agente && !rodando(k) && (est.sino[k] ?? !M.extra); // com o automático ligado, quem avisa é ele
   if (fase === 'entrar' && est.visto[k] !== op.t) { est.visto[k] = op.t; salvar(); if (toca) avisar(`${op.lado > 0 ? '▲ COMPRE' : '▼ VENDA'} ${M.nome} agora. Entrada ${n(op.entrada, M.casas)}, stop ${n(op.stop, M.casas)}, ${semAlvo(op) ? `sair até ${hora(op.ate).slice(-5)}` : `alvo ${n(op.alvo, M.casas)}`}`, 'Hora de entrar (treino)'); }
   if (fase === 'sair' && est.saiu[k] !== op.t) { est.saiu[k] = op.t; salvar(); if (toca) avisar(`■ SAIA ${op.lado > 0 ? 'da compra' : 'da venda'} de ${M.nome}: ${op.motivo === 'stop' ? 'bateu no stop' : op.motivo === 'alvo' ? 'chegou ao alvo' : 'acabou o prazo'}`, 'Hora de sair (treino)'); }
   luzes(); telaInicio(); if (est.auto) telaAuto(); if (k === at) telaSinal();
@@ -391,9 +399,9 @@ const contaTeste = () => { const T = est.auto; if (T.modo !== 'rapido') return c
 const contaNormal = () => contaAuto([...est.auto.ops, ...vivasAuto(est.auto)], est.auto, k => D[k].preco);
 const opAuto = { cap: 10000, risco: 1, dias: 30, quais: 'todos', modo: null };
 const modoAuto = () => opAuto.modo || (est.modo === 'fixo' ? 'fixo' : 'auto');
-const rodando = k => { const T = est.auto; return !!T && !T.parado && Date.now() < T.fim && (T.modo === 'rapido' || T.modo === (est.modo === 'fixo' ? 'fixo' : 'auto')) && (!k || T.mercados.includes(k)); };
+const rodando = k => { if (est.agente) return !k || AGENTE.includes(k); const T = est.auto; return !!T && !T.parado && Date.now() < T.fim && (T.modo === 'rapido' || T.modo === (est.modo === 'fixo' ? 'fixo' : 'auto')) && (!k || T.mercados.includes(k)); };
 const recusaDoAuto = (k, op) => contaTeste().recusas.find(o => o.k === k && o.t === op.t)?.porque || 'sem saldo livre';
-function opDoAuto(k, op) { if (est.auto.modo === 'rapido') { const c = contaTeste(); return c.abertas.find(o => o.k === k) || c.ops.findLast(o => o.k === k && Date.now() - o.fim < 2 * M5) || null; }
+function opDoAuto(k, op) { if (est.agente) return contaAg()?.abertas.find(o => o.k === k) || null; if (est.auto.modo === 'rapido') { const c = contaTeste(); return c.abertas.find(o => o.k === k) || c.ops.findLast(o => o.k === k && Date.now() - o.fim < 2 * M5) || null; }
   if (!op) return null; const c = contaTeste(); return c.abertas.find(o => o.k === k && o.t === op.t) || c.ops.find(o => o.k === k && o.t === op.t) || null; }
 const avisoRapido = () => { const h = rapHist?.teste; return h ? `<div class="aviso">⚠ <b>No teste com 40 dias de preços reais, este modo perdeu ${n(-h.retorno_pct, 0)}% do saldo.</b> Ele acertou ${n(h.acerto_pct)}% das operações. O ganho de cada entrada curta é pequeno e o custo leva quase tudo. Use só para aprender.</div>` : ''; };
 // Cada mercado numa conta só dele, com os mesmos sinais: sem disputar as 3 vagas da conta principal.
@@ -429,46 +437,50 @@ const opAg = { cap: 10000, risco: .5 };
 async function lerDiarias() { // velas diárias desde uma data fixa, para o agente não mudar de ideia sobre o passado
   if (AG.lendo || Date.now() - AG.lido < 300000) return; AG.lendo = true;
   try {
-    const de = Math.floor((est.agente?.inicio || Date.now() - 90 * DIA) / DIA) * DIA - 500 * DIA, g = {};
+    const de = Math.floor((est.agente?.inicio || Date.now() - 90 * DIA) / DIA) * DIA - 900 * DIA, g = {};
     await Promise.all(AGENTE.map(async k => { g[k] = (await paginas(MERCADOS[k], de, DIA, '1d')).filter(v => k !== 'eur' || new Date(v[0]).getUTCDay() !== 6); }));
-    AG.g = g; AG.lido = Date.now(); AG.erro = null;
+    AG.g = g; AG.dec = null; AG.lido = Date.now(); AG.erro = null;
   } catch (e) { console.error(e); AG.erro = e; }
-  AG.lendo = false; telaAgente();
+  AG.lendo = false; AG.memo = null; telaInicio(); telaAgente(); telaSinal();
 }
 function contaAgente(T) { // T: { inicio, capital, risco, fx }
-  if (!AG.lido || !cambio()) return null; const agora = Date.now(), s = [], vigia = [];
-  for (const k of AGENTE) { const x = tartarugas(k, AG.g[k], true, T.inicio), pr = D[k].preco || AG.g[k][AG.g[k].length-1][4];
-    for (const o of x.sinais) { const id = o.k + o.id + o.t; if (T.fx && !T.fx[id]) T.fx[id] = fx(MERCADOS[k]); s.push({ ...o, fim: o.fim && Math.min(o.fim, agora), fx: T.fx?.[id] || fx(MERCADOS[k]) }); }
-    for (const [id, [a, b]] of Object.entries(x.canal)) vigia.push({ k, id, lado: 1, p: a, falta: a / pr - 1 }, { k, id, lado: -1, p: b, falta: 1 - b / pr }); }
-  return { ...contaAuto(s, { capital: T.capital, risco: T.risco, pro: true }, k => D[k].preco || AG.g[k][AG.g[k].length-1][4], agora), vigia };
+  if (!AG.lido || !cambio()) return null; const agora = Date.now(), s = [], analise = {};
+  for (const k of AGENTE) { const x = AG.dec?.[k + T.inicio] || ((AG.dec = AG.dec || {})[k + T.inicio] = decidir(k, AG.g[k], true, T.inicio)); analise[k] = x;
+    for (const o of x.sinais) { const id = o.k + o.id + o.t; if (T.fx && !T.fx[id]) T.fx[id] = fx(MERCADOS[k]); s.push({ ...o, fim: o.fim && Math.min(o.fim, agora), fx: T.fx?.[id] || fx(MERCADOS[k]) }); } }
+  return { ...contaAuto(s, { capital: T.capital, risco: T.risco, pro: true }, k => D[k].preco || AG.g[k][AG.g[k].length-1][4], agora), analise };
 }
-const diasCanal = id => SISTEMAS.find(x => x[0] === id)[1];
-const motivoEntrada = o => `fechou ${o.lado > 0 ? 'acima da máxima' : 'abaixo da mínima'} de ${o.canal} dias`;
+function contaAg() { const T = est.agente; if (AG.memo?.T === T && Date.now() - AG.memo.em < 1000) return AG.memo.c; const c = contaAgente(T); AG.memo = { T, em: Date.now(), c }; return c; }
+const proxDecisao = () => Math.ceil(Date.now() / DIA) * DIA;
+const placar = v => [v.filter(x => x > 0).length, v.filter(x => x < 0).length];
+function leituraDe(k, x) { const [a, b] = placar(x.votos), p = a >= b ? 'compra' : 'venda', forte = Math.abs(x.nota) >= REGRA.ent;
+  return `Votos: ${a} de compra, ${b} de venda${15 - a - b ? ` e ${15 - a - b} neutro${15 - a - b > 1 ? 's' : ''}` : ''}. ${!forte ? 'Falta convicção para entrar.' : x.nota < 0 && CRIPTOS.has(k) ? 'A tendência é de queda, e o agente não vende criptomoeda.' : `Já dá para entrar na ${p}, se continuar assim até a decisão.`}`; }
+const motivoEntrada = o => `${o.favor} de ${VOTOS.length} ferramentas a favor`;
 function telaAgente() {
   const aba = document.body.dataset.aba; if (aba !== 'agente' && aba !== 'inicio') return; const T = est.agente; if ((aba === 'agente' || T) && !AG.erro) lerDiarias();
-  const c = T && contaAgente(T), res = c && c.saldo + c.aberto - T.capital;
+  const c = T && contaAg(), res = c && c.saldo + c.aberto - T.capital;
   if (c) { const id = o => o.k + o.id + o.t, ab = c.abertas.map(id), fe = c.ops.map(id), v = T.vistos; // o que mudou desde a última visita
     if (v) { const novo = c.abertas.filter(o => !v.ab.includes(id(o)) && !v.fe.includes(id(o))), saiu = c.ops.filter(o => !v.fe.includes(id(o))); if (novo.length + saiu.length) avisar(`Agente: ${[...novo.map(o => `${o.lado > 0 ? 'comprou' : 'vendeu'} ${MERCADOS[o.k].nome}`), ...saiu.map(o => `saiu de ${MERCADOS[o.k].nome} (${reais(o.resultado)})`)].slice(0, 4).join(', ')}`); if (!novo.length && !saiu.length) { } else { T.vistos = { ab, fe }; salvar(); } }
     else { T.vistos = { ab, fe }; salvar(); } }
-  if (aba === 'inicio') return por('#cartaoAgente', `<div class="ult"><span>${T ? 'Trabalhando' : 'Agente desligado'}<br><span class="s">${c ? `${c.abertas.length} posições abertas, ${c.ops.length} encerradas` : T ? 'Atualizando…' : 'Segue tendências com regras de profissionais.'}</span></span><b class="${c ? cor(+res.toFixed(2)) : ''}">${c ? reais(res) : '›'}</b></div>`);
+  if (aba === 'inicio') return por('#cartaoAgente', `<div class="ult"><span>${T ? 'Trabalhando' : 'Agente desligado'}<br><span class="s">${c ? `${c.abertas.length} posições abertas, ${c.ops.length} encerradas` : T ? 'Atualizando…' : '15 ferramentas votam antes de cada entrada.'}</span></span><b class="${c ? cor(+res.toFixed(2)) : ''}">${c ? reais(res) : '›'}</b></div>`);
   $('#agNovo').hidden = !!T; $('#agRel').hidden = !T;
   if (!T) {
     $$('#agNovo .opG button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === opAg.risco)); const h = hist?.[opAg.risco];
-    if (h) por('#agHist', `<div class="aviso">⚠ <b>Este agente não deu lucro no teste.</b> De 2024 a nov/2026, com risco de ${n(opAg.risco, opAg.risco % 1 ? 1 : 0)}%: ${sg(h.teste.retorno_pct, 1)}%, e chegou a cair ${n(h.teste.queda_max_pct)}% no caminho. Use para aprender.</div>${curva(h.teste.curva.map(x => x[1] / 10), CAPITAL)}<div class="kp">${kp('2021 a 2023', sg(h.ajuste.retorno_pct, 1) + '%')}${kp('2024 a nov/2026', sg(h.teste.retorno_pct, 1) + '%', '', cor(h.teste.retorno_pct))}${kp('Acertos', n(h.teste.acerto_pct) + '%')}${kp('Duração média', n(h.teste.dias) + ' dias')}</div>`);
+    if (h) por('#agHist', `<div class="aviso">⚠ <b>No teste, este agente ficou no zero a zero.</b> De 2024 a dez/2026, com risco de ${n(opAg.risco, opAg.risco % 1 ? 1 : 0)}%: ${sg(h.teste.retorno_pct, 1)}%, e chegou a cair ${n(h.teste.queda_max_pct)}% no caminho. Use para aprender.</div>${curva(h.teste.curva.map(x => x[1] / 10), CAPITAL)}<div class="kp">${kp('2019 a 2023', sg(h.ajuste.retorno_pct, 1) + '%')}${kp('2024 a dez/2026', sg(h.teste.retorno_pct, 1) + '%', '', cor(h.teste.retorno_pct))}${kp('Acertos', n(h.teste.acerto_pct) + '%')}${kp('Duração média', n(h.teste.dias) + ' dias')}</div>`);
     const q = contaAgente({ inicio: Math.floor(Date.now() / DIA) * DIA - 90 * DIA, capital: opAg.cap, risco: opAg.risco }); if (!q) return por('#agPrevia', `<div class="s">${AG.erro ? 'Não consegui ler os preços. Tente de novo em instantes.' : 'Calculando os últimos 90 dias…'}</div>`);
     const x = q.saldo + q.aberto - opAg.cap; return por('#agPrevia', `<div class="s">Se estivesse ligado há 90 dias</div><div class="gde ${cor(+x.toFixed(2))}">${reais(x)}</div><div class="s">${sg(100 * x / opAg.cap)}%, com ${q.ops.length} operações encerradas e ${q.abertas.length} abertas. Custos incluídos. 90 dias é pouco: o histórico acima pesa mais.</div>`);
   }
   if (!c) return por('#agTela', `<p class="s">${AG.erro ? 'Sem conexão com os preços. Tente de novo em instantes.' : 'Atualizando…'}</p>`);
   const t = totais(c.ops), e = estatisticas(c.ops, T.capital), N = c.abertas.length, risco = c.abertas.reduce((a, o) => a + Math.max(0, o.lado * ((D[o.k].preco || o.entrada) - o.stopAgora)) * o.qtd * o.fx, 0), compra = c.abertas.filter(o => o.lado > 0).length, prox = Math.ceil(Date.now() / DIA) * DIA;
-  const ja = new Set(c.abertas.map(o => o.k + o.id)), vig = c.vigia.filter(v => !ja.has(v.k + v.id)).sort((a, b) => a.falta - b.falta).slice(0, 5);
-  const diario = [...c.ops, ...c.abertas].flatMap(o => { const M = MERCADOS[o.k], z = [{ t: o.t, x: `<b>${o.lado > 0 ? '▲ Comprei' : '▼ Vendi'} ${M.nome}</b> a ${n(o.entrada, M.casas)}: ${motivoEntrada(o)}. Arrisquei ${n(o.risco, 2)}% do saldo, com stop em ${n(o.stop, M.casas)}.` }]; if (o.fim) z.push({ t: o.fim, x: `<b>■ Saí de ${M.nome}</b> a ${n(o.saida, M.casas)}: ${o.motivo === 'stop' ? 'bateu no stop' : 'o preço voltou até a saída móvel'}. <span class="${cor(o.resultado)}">${reais(o.resultado)}</span>` }); return z; })
+  const ev = (infos.agenda || []).filter(x => x.impacto === 'alto' && x.t > Date.now() && x.t < Date.now() + 2 * DIA)[0], pronto = AGENTE.filter(k => !c.abertas.some(o => o.k === k) && Math.abs(c.analise[k].nota) >= REGRA.ent && (c.analise[k].nota > 0 || !CRIPTOS.has(k)));
+  por('#agVotos', `<h3>Como ele lê cada mercado</h3><p class="s">15 ferramentas votam uma vez por dia. Ele entra com 60% de convicção e sai quando ela cai abaixo de 20%. Toque para ver os votos.</p>${[...AGENTE].sort((a, b) => Math.abs(c.analise[b].nota) - Math.abs(c.analise[a].nota)).map(k => { const x = c.analise[k], [a, b] = placar(x.votos); return `<details class="vt"><summary><span><b>${MERCADOS[k].nome}</b><br><span class="s">${a} compra · ${b} venda</span></span><b class="${cor(x.nota)}">${x.nota > 0 ? '▲' : x.nota < 0 ? '▼' : '◆'} ${n(Math.abs(100 * x.nota))}%</b></summary><p class="s">${leituraDe(k, x)}</p>${VOTOS.map((t, q) => `<div class="it"><span>${t}</span><span class="${cor(x.votos[q])}">${x.votos[q] > 0 ? '▲ Compra' : x.votos[q] < 0 ? '▼ Venda' : '◆ Neutro'}</span></div>`).join('')}</details>`; }).join('')}`);
+  const diario = [...c.ops, ...c.abertas].flatMap(o => { const M = MERCADOS[o.k], z = [{ t: o.t, x: `<b>${o.lado > 0 ? '▲ Comprei' : '▼ Vendi'} ${M.nome}</b> a ${n(o.entrada, M.casas)}: ${motivoEntrada(o)}. Arrisquei ${n(o.risco, 2)}% do saldo, com stop em ${n(o.stop, M.casas)}.` }]; if (o.fim) z.push({ t: o.fim, x: `<b>■ Saí de ${M.nome}</b> a ${n(o.saida, M.casas)}: ${o.motivo === 'stop' ? 'bateu no stop' : o.motivo === 'virada' ? 'as ferramentas perderam a convicção' : 'o preço voltou até a saída móvel'}. <span class="${cor(o.resultado)}">${reais(o.resultado)}</span>` }); return z; })
     .concat(c.recusas.map(o => ({ t: o.t, x: `<b>◆ Não entrei em ${MERCADOS[o.k].nome}</b> (${o.lado > 0 ? 'compra' : 'venda'}): ${o.porque}.` }))).sort((a, b) => b.t - a.t).slice(0, 30);
   por('#agTela', `<div class="s">Trabalhando desde ${hora(T.inicio)} · risco de ${n(T.risco, T.risco % 1 ? 1 : 0)}% por operação</div><div class="gde ${cor(+res.toFixed(2))}" style="margin-top:8px">${reais(res)}</div><div class="s">${sg(100 * res / T.capital)}% · saldo ${reais(c.saldo + c.aberto, false)}, começou com ${reais(T.capital, false)}</div>
   <div class="soma"><div><span>Total ganho</span><b class="up">${reais(t.g)}</b></div><div><span>Total perdido</span><b class="down">${reais(t.p)}</b></div><div><span>Em aberto</span><b class="${cor(+c.aberto.toFixed(2))}">${reais(c.aberto)}</b></div></div>
-  <h3>Plano de hoje</h3><p class="txt">${N ? `Estou com ${N} ${N > 1 ? 'posições' : 'posição'}: ${compra} de compra e ${N - compra} de venda. Se todos os stops forem atingidos agora, devolvo ${reais(risco, false)}.` : 'Estou sem posição. Só entro quando um mercado romper a faixa, sem adivinhar.'} Próxima decisão: ${hora(prox)}.</p>
-  <h3>O que estou esperando</h3>${vig.map(v => `<div class="it"><span>${v.lado > 0 ? '▲ Comprar' : '▼ Vender'} ${MERCADOS[v.k].nome}<br><span class="s">se o dia fechar ${v.lado > 0 ? 'acima' : 'abaixo'} de ${n(v.p, MERCADOS[v.k].casas)} (${v.lado > 0 ? 'máxima' : 'mínima'} de ${diasCanal(v.id)} dias)</span></span><span class="s">${v.falta <= 0 ? `no ponto:<br>decide às ${hora(prox).slice(-5)}` : `falta ${n(100 * v.falta, 1)}%`}</span></div>`).join('')}
+  <h3>Plano de hoje</h3><p class="txt">${N ? `Estou com ${N} ${N > 1 ? 'posições' : 'posição'}: ${compra} de compra e ${N - compra} de venda. Se todos os stops forem atingidos agora, devolvo ${reais(risco, false)}.` : 'Estou sem posição. Só entro quando a maioria das ferramentas concorda.'} Próxima decisão: ${hora(prox)}.${ev ? ` Atenção: ${esc(ev.nome)} em ${hora(ev.t)}, o preço pode dar saltos.` : ''}${infos.sentimento ? ` Humor das criptomoedas: ${n(infos.sentimento.valor)} de 100 (${infos.sentimento.valor < 45 ? 'medo' : infos.sentimento.valor > 55 ? 'ganância' : 'neutro'}). Notícias e humor são só aviso: não entram na votação.` : ''}</p>
+  ${pronto.length ? `<h3>Prontos para entrar</h3>${pronto.map(k => `<div class="it"><span>${c.analise[k].nota > 0 ? '▲ Comprar' : '▼ Vender'} ${MERCADOS[k].nome}<br><span class="s">Convicção de ${n(Math.abs(100 * c.analise[k].nota))}%. Entra às ${hora(prox).slice(-5)} se ela continuar em 60% ou mais.</span></span></div>`).join('')}` : ''}
   ${N ? `<h3>Posições</h3>${c.abertas.map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} · ${MERCADOS[o.k].nome}<br><span class="s">Entrou a ${n(o.entrada, MERCADOS[o.k].casas)}, ${hora(o.t).slice(0, 5)}<br>Sai se chegar a ${n(o.stopAgora, MERCADOS[o.k].casas)}</span></span><b class="${cor(o.resultado)}">${reais(o.resultado)}</b></div>`).join('')}` : ''}
-  <h3>Diário de decisões</h3>${diario.length ? diario.map(x => `<div class="it"><span>${x.x}<br><span class="s">${hora(x.t)}</span></span></div>`).join('') : '<p class="s">Ainda não houve decisão. Pode levar alguns dias até o primeiro rompimento.</p>'}
+  <h3>Diário de decisões</h3>${diario.length ? diario.map(x => `<div class="it"><span>${x.x}<br><span class="s">${hora(x.t)}</span></span></div>`).join('') : '<p class="s">Ainda não houve decisão. A primeira é na próxima virada do dia, às 21h de Brasília.</p>'}
   ${e.n ? `<h3>Desempenho</h3><div class="kp">${kp('Operações', e.n)}${kp('Acertos', n(e.acerto) + '%')}${kp('Maior queda', n(c.queda, 1) + '%')}</div>${curva([T.capital, ...c.ops.map(o => o.saldo)], T.capital)}${porMercado(c.ops)}` : ''}`);
 }
 let previaT;
@@ -548,14 +560,14 @@ $('#sino').onclick = () => { est.sino[at] = !(est.sino[at] ?? !MERCADOS[at].extr
 $('#abreMer').onclick = () => { por('#listaFolha', listaMercados()); $('#folha').showModal(); };
 $('#folha').onclick = e => { const b = e.target.closest('[data-k]'); if (b) trocar(b.dataset.k); else if (e.target === $('#folha') || e.target.closest('#fechaFolha')) $('#folha').close(); };
 $('#outros').onclick = e => { const b = e.target.closest('[data-k]'); if (b) trocar(b.dataset.k); };
-$('#sIni').onclick = e => { if (e.target.closest('#verExtrato')) { if (est.auto) return irPara('auto'); irPara('operar'); $('#sCart').scrollIntoView(); scrollBy(0, -130); } };
+$('#sIni').onclick = e => { if (e.target.closest('#verExtrato')) { if (est.agente) return irPara('agente'); irPara('operar'); $('#sCart').scrollIntoView(); scrollBy(0, -130); } };
 $('#carteira').onclick = e => { const p = e.target.dataset.p; if (p) { periodo = p; quantas = 20; telaResultado(); } if (e.target.dataset.mais) { quantas += 30; telaResultado(); } };
 $('#recomecar').onclick = e => { const b = e.target, v = +$('#capital').value; if (!b._c) { b._c = 1; b.textContent = 'Toque de novo para apagar tudo'; setTimeout(() => { b._c = 0; b.textContent = 'Recomeçar do zero'; }, 6000); return; }
   b._c = 0; b.textContent = 'Recomeçar do zero'; est.capital = v; est.ultima = null; for (const k in MERCADOS) est.conta[k] = contaNova(); salvar(); telaOperar(); marcas(); avisar(`Simulador recomeçado com ${reais(v, false)}`); };
 $('#tempos').onclick = e => { const t = e.target.dataset.t; if (!t) return; tempo = t; escolher('#tempos button', 't', t); grafico(); };
 $$('.op').forEach(g => g.onclick = e => { const v = e.target.dataset.v; if (!v) return; est.op[g.dataset.k] = +v; salvar(); g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.target)); telaPlano(); });
 $('#enc').onclick = () => { if (est.conta[at].pos && MERCADOS[at].aberto(Date.now())) encerrar(at, D[at].preco, 'manual'); };
-$('#modo').onclick = e => { const v = e.target.dataset.v; if (!v) return; if (rodando() && est.auto.modo !== 'rapido') return avisar('O automático está usando esta estratégia. Encerre o teste em Operar para trocar.'); mudarModo(v); };
+$('#modo').onclick = e => { const v = e.target.dataset.v; if (!v) return; if (est.auto && rodando() && est.auto.modo !== 'rapido') return avisar('O automático está usando esta estratégia. Encerre o teste em Operar para trocar.'); mudarModo(v); };
 function mudarModo(v) { est.modo = v; salvar(); escolher('#modo button', 'v', v); for (const k in D) if (D[k].A) D[k].ent = entrada(MERCADOS[k], D[k].A, v === 'fixo' ? null : ad[k]?.escolha, D[k].X); for (const k in D) vigiar(k); telaIndicacao(); }
 $('#treinar').onclick = () => { const g = D[at].seg; if (g?.fase !== 'entrar') return; irPara('operar'); abrir(g.op.lado, g.op); telaSinal(); };
 $('#exemplo').onclick = () => { // mostra a sequência de alertas sem mexer na conta
@@ -578,7 +590,7 @@ function telaAvisos() {
 $('#copiar').onclick = async e => { try { await navigator.clipboard.writeText(est.topico); e.target.textContent = 'Copiado'; } catch { avisar('Copie o código manualmente'); } };
 $('#perm').onclick = async () => { await Notification.requestPermission(); telaAvisos(); };
 function irPara(a) { document.body.dataset.aba = a; $$('nav button').forEach(b => b.dataset.ir === (a === 'auto' || a === 'agente' ? 'operar' : a) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); escolher('#segOp button', 'ab', a); telaInicio(); if (a === 'auto') telaAuto(); if (a === 'agente') { AG.erro = null; telaAgente(); } if (a === 'mercado' && D[at].A) requestAnimationFrame(() => requestAnimationFrame(() => { grafico.v = null; grafico(); })); scrollTo(0, 0); }
-$('nav').onclick = e => { const b = e.target.closest('button'); if (b) irPara(b.dataset.ir === 'operar' && est.auto ? 'auto' : b.dataset.ir); };
+$('nav').onclick = e => { const b = e.target.closest('button'); if (b) irPara(b.dataset.ir === 'operar' ? 'agente' : b.dataset.ir); };
 $('#sMer').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; trocar(b.dataset.k); irPara('mercado'); };
 $('#iNome').oninput = e => { est.nome = e.target.value.trim(); salvar(); telaInicio(); };
 $('#segOp').onclick = e => { const a = e.target.dataset.ab; if (a) irPara(a); };
@@ -604,9 +616,9 @@ if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $(
 document.addEventListener('visibilitychange', () => { if (document.hidden) return salvar(); for (const k in D) D[k].sinc = false; lerRapido(); todos(); lerInfos(); conectar(); });
 
 (async () => {
-  est = carregar(); salvar(); $('#voltaTudo').hidden = !localStorage.getItem(ANTES); if (zerou) avisar('Teste rápido ligado: ele analisa a cada 5 minutos e entra e sai sozinho.'); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
+  est = carregar(); salvar(); $('#voltaTudo').hidden = !localStorage.getItem(ANTES); if (zerou) avisar('Agente novo ligado. Agora só ele opera, com dinheiro fictício.'); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
   opcoes();
-  setInterval(() => { if (!document.hidden) lerRapido(); }, 15000); lerRapido();
+  setInterval(() => { if (!document.hidden) { lerRapido(); if (est.agente) lerDiarias(); } }, 15000); if (est.agente) lerDiarias();
   [bt, cal, rk, ad, hist, rapHist] = await Promise.all(['backtest', 'calibragem', 'ranking', 'adaptativo', 'profissional', 'rapido'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
   lerInfos(); telaSino(); await cotacoes(); conectar(); todos();
   setInterval(() => { if (document.hidden) return; for (const k in D) if (!MERCADOS[k].par ? Date.now() - D[k].lidos > 120000 : !lendo && (Date.now() - wsOk > 20000 || !D[k].A || D[k].erro)) ciclo(k); telaTopo(); for (const k in D) { vencer(k); vigiar(k); } telaAuto(); if (document.body.dataset.aba === 'agente') telaAgente(); if (D[at].ent) telaIndicacao(); salvar(); }, 15000);
