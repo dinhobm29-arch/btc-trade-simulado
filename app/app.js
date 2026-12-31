@@ -29,10 +29,11 @@ const ANTES = CHAVE + '-antes';
 // Zera carteira, robôs, teste e agente, e já liga os dois automáticos. Guarda o que havia para dar para voltar.
 const COM_5M = Object.keys(MERCADOS).filter(k => MERCADOS[k].par); // o índice só tem preço atrasado
 const testeRapido = (t, o = {}) => ({ inicio: t, fim: t + 7 * 86400000, modo: 'rapido', capital: CAPITAL, ...LIM_RAPIDO, mercados: COM_5M, ops: [], ...o });
+const novoRobo = (p, t, capital = CAPITAL) => ({ inicio: t, capital, risco: PERFIS[p].risco, fx: {} }), novosRobos = (t, m) => ({ mod: m || novoRobo('mod', t), med: novoRobo('med', t), agr: novoRobo('agr', t) });
 function recomecar(e) {
   const t = Date.now(); localStorage.setItem(ANTES, JSON.stringify(e)); // se não conseguir guardar, não zera
   Object.assign(e, { capital: CAPITAL, ultima: null, conta: {}, robo: {}, zerado: t,
-    auto: null, modo: 'fixo', rapido: 1, soAgente: 1, agente: { inicio: t, capital: CAPITAL, risco: .5, fx: {} } });
+    auto: null, modo: 'fixo', rapido: 1, soAgente: 1, robos: novosRobos(t), perfil: e.perfil || 'med' });
   for (const k in MERCADOS) { e.conta[k] = contaNova(); e.robo[k] = { inicio: t, bloqueios: [] }; }
 }
 let zerou = false;
@@ -51,9 +52,12 @@ function carregar() {
   if (!e.rapido && e.auto && !e.auto.parado) { e.autoAntes = e.auto; e.auto = testeRapido(Date.now()); zerou = true; } // pedido do dono do app: testar entradas curtas
   if (havia && !e.soAgente) { // pedido do dono do app: só o agente, com a regra nova; o que havia fica guardado
     e.autoAntes = e.auto || e.autoAntes; e.agenteAntes = e.agente; e.auto = null; e.agente = { inicio: Date.now(), capital: e.agente?.capital || CAPITAL, risco: e.agente?.risco || .5, fx: {} }; zerou = true; }
+  if (!e.robos) { const t = Date.now(); if (havia) { e.robos = novosRobos(t, e.agente); zerou = true; } else e.robos = {}; } // o agente diário vira o Moderado e segue de onde estava
+  e.perfil = PERFIS[e.perfil] ? e.perfil : 'med'; e.agente = e.robos[e.perfil] || null;
   e.soAgente = e.rapido = 1; e.zerado = e.zerado || Date.now(); return e;
 }
-function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(est)); } catch {} }
+function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify({ ...est, agente: undefined })); // 'agente' é só um atalho para o robô escolhido
+  } catch {} }
 
 // ---------- preços ----------
 async function pagina(M, ini, intervalo = '15m') {
@@ -159,7 +163,7 @@ let toastT, som;
 const PIL = g => !g ? '' : g.fase === 'entrar' ? (g.op.lado > 0 ? '▲' : '▼') : g.fase === 'sair' ? '■' : '';
 function luzes() { // atalhos para os mercados com hora de entrar ou de sair
   const q = Object.keys(MERCADOS).filter(k => !est.agente && !rodando(k) && PIL(D[k].seg)), chip = k => `<button class="pil ${D[k].seg.fase} ${D[k].seg.op.lado < 0 ? 'v' : ''}" data-k="${k}">${PIL(D[k].seg)} ${MERCADOS[k].nome}</button>`;
-  por('#outros', q.filter(k => k !== at).map(chip).join('')); por('#agora', q.length ? q.map(chip).join('') : rodando() ? '<span class="s">O agente cuida das entradas e saídas.</span>' : `<span class="s">${Object.values(D).every(d => d.seg) ? 'Nenhum sinal agora.' : 'Analisando os mercados…'}</span>`);
+  por('#outros', q.filter(k => k !== at).map(chip).join('')); por('#agora', q.length ? q.map(chip).join('') : rodando() ? '<span class="s">Os robôs cuidam das entradas e saídas.</span>' : `<span class="s">${Object.values(D).every(d => d.seg) ? 'Nenhum sinal agora.' : 'Analisando os mercados…'}</span>`);
 }
 function avisar(m, forte) {
   if (forte && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(forte, { body: m, icon: 'icone-192.png', vibrate: [300, 100, 300] })).catch(() => {});
@@ -269,7 +273,7 @@ function telaInicio() {
   if (document.body.dataset.aba !== 'inicio') return;
   const h = new Date().getHours(), T = est.agente ? contaAg() || { ops: [], aberto: 0, saldo: est.agente.capital } : est.auto && contaTeste(), feitas = T ? T.ops : opsTodas(), t = totais(feitas), ab = T ? T.aberto : emAberto(), hoje = totais(feitas.filter(o => o.saida_t >= new Date().setHours(0, 0, 0, 0))), sd = (T ? T.saldo : saldo()) + ab, c = (r, v) => `<div><span class="s">${r}</span><b class="${cor(+v.toFixed(2))}">${reais(v)}</b></div>`;
   por('#saudacao', `${h < 5 || h >= 18 ? 'Boa noite' : h < 12 ? 'Bom dia' : 'Boa tarde'}${est.nome ? ', ' + esc(est.nome) : ''}`);
-  por('#resumo', `<span class="s">${T ? (est.agente ? 'Saldo do agente' : 'Saldo do automático') : 'Saldo do simulador'}</span><div class="gde">${reais(sd, false)}</div><div class="sal">${c('Ganhos', t.g)}${c('Perdas', t.p)}${c('Resultado', t.g + t.p)}</div><div class="sal">${c('Hoje', hoje.g + hoje.p)}${c('Em aberto', ab)}<div><span class="s">Operações</span><b>${t.n}</b></div></div>`);
+  por('#resumo', `<span class="s">${T ? (est.agente ? `Robô ${perfil().nome}` : 'Saldo do automático') : 'Saldo do simulador'}</span><div class="gde">${reais(sd, false)}</div><div class="sal">${c('Ganhos', t.g)}${c('Perdas', t.p)}${c('Resultado', t.g + t.p)}</div><div class="sal">${c('Hoje', hoje.g + hoje.p)}${c('Em aberto', ab)}<div><span class="s">Operações</span><b>${t.n}</b></div></div>`);
   luzes(); telaAuto(); telaAgente(); por('#lista', listaMercados());
 }
 const totais = ops => ({ g: ops.reduce((a, o) => a + Math.max(0, o.resultado), 0), p: ops.reduce((a, o) => a + Math.min(0, o.resultado), 0), n: ops.length });
@@ -284,7 +288,7 @@ function painelRapido(k) { const o = prontoRapido(est.auto) && opDoAuto(k); retu
 function painelAgente(k) {
   const M = MERCADOS[k]; if (!AGENTE.includes(k)) return '<div class="ent"><div class="ver">◆ FORA DO AGENTE</div><div>O agente não opera este mercado: falta histórico diário e o preço chega atrasado ou é aproximado.</div></div>';
   const c = contaAg(); if (!c) return '<div class="ent"><div class="ver">Calculando…</div></div>'; const o = c.abertas.find(x => x.k === k), x = c.analise[k], f = v => n(v, M.casas);
-  return o ? `<div class="ent ${o.lado > 0 ? 'cpr' : 'vnd'}"><div class="ver">${o.lado > 0 ? '▲ COMPRADO' : '▼ VENDIDO'}</div><div>O agente entrou em ${hora(o.t).slice(0, 5)} e vai sair sozinho. Agora: <b>${reais(o.resultado)}</b></div></div><div class="nv"><div><span class="s">Entrada</span><b>${f(o.entrada)}</b></div><div><span class="s">Sai se chegar a</span><b class="down">${f(o.stopAgora)}</b></div></div>`
+  return o ? `<div class="ent ${o.lado > 0 ? 'cpr' : 'vnd'}"><div class="ver">${o.lado > 0 ? '▲ COMPRADO' : '▼ VENDIDO'}</div><div>O robô ${perfil().nome} entrou em ${hora(o.t)} e vai sair sozinho. Agora: <b>${reais(o.resultado)}</b></div></div><div class="nv"><div><span class="s">Entrada</span><b>${f(o.entrada)}</b></div><div><span class="s">Sai se chegar a</span><b class="down">${f(o.stopAgora)}</b></div></div>`
     : `<div class="ent"><div class="ver">◆ AGUARDE</div><div>${leituraDe(k, x)} Próxima decisão: <b>${hora(proxDecisao()).slice(-5)}</b>.</div></div>`;
 }
 function telaSinal() { // painel fixo, igual em todas as abas
@@ -432,55 +436,67 @@ function telaAuto() {
   $('#autoParar').textContent = acabou ? 'Começar outro teste' : 'Encerrar o teste'; $('#autoParar').dataset.f = acabou ? 'novo' : 'parar';
 }
 // ---------- agente profissional ----------
-let AG = { g: {}, lido: 0, lendo: false }, hist = null;
-const opAg = { cap: 10000, risco: .5 };
-async function lerDiarias() { // velas diárias desde uma data fixa, para o agente não mudar de ideia sobre o passado
-  if (AG.lendo || Date.now() - AG.lido < 300000) return; AG.lendo = true;
+const AGS = Object.fromEntries(Object.keys(PERFIS).map(p => [p, { g: {}, lido: 0, lendo: false }])); let AG = AGS.med, hist = null;
+const opAg = { cap: 10000 }, perfil = () => PERFIS[est.perfil];
+const inicioPrevia = p => Math.floor(Date.now() / PERFIS[p].ms) * PERFIS[p].ms - PERFIS[p].previa * DIA;
+async function lerVelas(p) { // velas desde uma data fixa, para o robô não mudar de ideia sobre o passado; depois, só as novas
+  const A = AGS[p], P = PERFIS[p], T = est.robos[p], ms = P.ms, virou = Math.floor(A.lido / ms) !== Math.floor(Date.now() / ms); if (A.lendo || (!virou && Date.now() - A.lido < (p === 'mod' ? 300000 : 60000))) return; A.lendo = true;
   try {
-    const de = Math.floor((est.agente?.inicio || Date.now() - 90 * DIA) / DIA) * DIA - 900 * DIA, g = {};
-    await Promise.all(AGENTE.map(async k => { g[k] = (await paginas(MERCADOS[k], de, DIA, '1d')).filter(v => k !== 'eur' || new Date(v[0]).getUTCDay() !== 6); }));
-    AG.g = g; AG.dec = null; AG.lido = Date.now(); AG.erro = null;
-  } catch (e) { console.error(e); AG.erro = e; }
-  AG.lendo = false; AG.memo = null; telaInicio(); telaAgente(); telaSinal();
+    const de = Math.floor((T?.inicio || inicioPrevia(p)) / ms) * ms - 900 * ms, g = {}, tem = A.de === de ? A.g : {};
+    await Promise.all(AGENTE.map(async k => {
+      const M = MERCADOS[k], u = tem[k]?.length ? tem[k][tem[k].length-1][0] : de, m = new Map((tem[k] || []).map(v => [v[0], v])); for (const v of await paginas(M, u, ms, P.vela)) m.set(v[0], v);
+      g[k] = [...m.values()].sort((a, b) => a[0] - b[0]).filter(v => k !== 'eur' || (p === 'mod' ? new Date(v[0]).getUTCDay() !== 6 : M.aberto(v[0])));
+    }));
+    A.g = g; A.de = de; A.dec = null; A.lido = Date.now(); A.erro = null;
+  } catch (e) { console.error(e); A.erro = e; }
+  A.lendo = false; A.memo = null; novidades(p); if (p === est.perfil) { telaInicio(); telaSinal(); } telaAgente();
 }
-function contaAgente(T) { // T: { inicio, capital, risco, fx }
-  if (!AG.lido || !cambio()) return null; const agora = Date.now(), s = [], analise = {};
-  for (const k of AGENTE) { const x = AG.dec?.[k + T.inicio] || ((AG.dec = AG.dec || {})[k + T.inicio] = decidir(k, AG.g[k], true, T.inicio)); analise[k] = x;
+function lerRobos() { for (const p in PERFIS) if (est.robos[p]) lerVelas(p); }
+function contaAgente(T, p) { // T: { inicio, capital, risco, fx }
+  const A = AGS[p]; if (!A.lido || !cambio()) return null; const agora = Date.now(), s = [], analise = {}, px = k => D[k].preco || A.g[k][A.g[k].length-1][4];
+  for (const k of AGENTE) { const x = A.dec?.[k + T.inicio] || ((A.dec = A.dec || {})[k + T.inicio] = decidir(k, A.g[k], true, T.inicio, PERFIS[p])); analise[k] = x;
     for (const o of x.sinais) { const id = o.k + o.id + o.t; if (T.fx && !T.fx[id]) T.fx[id] = fx(MERCADOS[k]); s.push({ ...o, fim: o.fim && Math.min(o.fim, agora), fx: T.fx?.[id] || fx(MERCADOS[k]) }); } }
-  return { ...contaAuto(s, { capital: T.capital, risco: T.risco, pro: true }, k => D[k].preco || AG.g[k][AG.g[k].length-1][4], agora), analise };
+  return { ...contaAuto(s, { capital: T.capital, risco: T.risco, pro: true }, px, agora), analise };
 }
-function contaAg() { const T = est.agente; if (AG.memo?.T === T && Date.now() - AG.memo.em < 1000) return AG.memo.c; const c = contaAgente(T); AG.memo = { T, em: Date.now(), c }; return c; }
-const proxDecisao = () => Math.ceil(Date.now() / DIA) * DIA;
+function contaAg(p = est.perfil) { const T = est.robos[p], A = AGS[p]; if (!T) return null; if (A.memo?.T === T && Date.now() - A.memo.em < 1000) return A.memo.c; const c = contaAgente(T, p); A.memo = { T, em: Date.now(), c }; return c; }
+function novidades(p) { // avisa o que o robô fez desde a última vez
+  const T = est.robos[p], c = T && contaAg(p); if (!c) return; const id = o => o.k + o.id + o.t, ab = c.abertas.map(id), fe = c.ops.map(id), v = T.vistos; T.vistos = { ab, fe }; salvar(); if (!v) return;
+  const novo = c.abertas.filter(o => !v.ab.includes(id(o)) && !v.fe.includes(id(o))), saiu = c.ops.filter(o => !v.fe.includes(id(o))); if (!novo.length && !saiu.length) return;
+  avisar(`${PERFIS[p].nome}: ${[...novo.map(o => `${o.lado > 0 ? 'comprou' : 'vendeu'} ${MERCADOS[o.k].nome} a ${n(o.entrada, MERCADOS[o.k].casas)}, stop ${n(o.stop, MERCADOS[o.k].casas)}`), ...saiu.map(o => `saiu de ${MERCADOS[o.k].nome} (${reais(o.resultado)})`)].slice(0, 4).join('; ')}`, 'O robô operou (fictício)');
+}
+const proxDecisao = () => Math.ceil(Date.now() / perfil().ms) * perfil().ms;
+const recente = o => Date.now() - o.t < Math.min(perfil().ms, 4 * HORA) / 2; // ainda perto do preço de entrada
+const vendaVetada = (k, x) => x.nota < 0 && CRIPTOS.has(k) && !perfil().vende;
+function escolherPerfil(p) { est.perfil = p; est.agente = est.robos[p] || null; AG = AGS[p]; AG.erro = null; salvar(); lerVelas(p); telaInicio(); telaAgente(); telaSinal(); }
 const placar = v => [v.filter(x => x > 0).length, v.filter(x => x < 0).length];
-function leituraDe(k, x) { const [a, b] = placar(x.votos), p = a >= b ? 'compra' : 'venda', forte = Math.abs(x.nota) >= REGRA.ent;
-  return `Votos: ${a} de compra, ${b} de venda${15 - a - b ? ` e ${15 - a - b} neutro${15 - a - b > 1 ? 's' : ''}` : ''}. ${!forte ? 'Falta convicção para entrar.' : x.nota < 0 && CRIPTOS.has(k) ? 'A tendência é de queda, e o agente não vende criptomoeda.' : `Já dá para entrar na ${p}, se continuar assim até a decisão.`}`; }
-const motivoEntrada = o => `${o.favor} de ${VOTOS.length} ferramentas a favor`;
+function leituraDe(k, x) { const [a, b] = placar(x.votos), p = a >= b ? 'compra' : 'venda', forte = Math.abs(x.nota) >= perfil().ent;
+  return `Votos: ${a} de compra, ${b} de venda${15 - a - b ? ` e ${15 - a - b} neutro${15 - a - b > 1 ? 's' : ''}` : ''}. ${!forte ? 'Falta convicção para entrar.' : vendaVetada(k, x) ? 'A tendência é de queda, e este robô não vende criptomoeda.' : `Já dá para entrar na ${p}, se continuar assim até a decisão.`}`; }
+const motivoEntrada = o => `${o.favor} de ${N_VOTOS} ferramentas a favor`;
 function telaAgente() {
-  const aba = document.body.dataset.aba; if (aba !== 'agente' && aba !== 'inicio') return; const T = est.agente; if ((aba === 'agente' || T) && !AG.erro) lerDiarias();
+  const aba = document.body.dataset.aba; if (aba !== 'agente' && aba !== 'inicio') return; const T = est.agente; if ((aba === 'agente' || T) && !AG.erro) lerVelas(est.perfil);
   const c = T && contaAg(), res = c && c.saldo + c.aberto - T.capital;
-  if (c) { const id = o => o.k + o.id + o.t, ab = c.abertas.map(id), fe = c.ops.map(id), v = T.vistos; // o que mudou desde a última visita
-    if (v) { const novo = c.abertas.filter(o => !v.ab.includes(id(o)) && !v.fe.includes(id(o))), saiu = c.ops.filter(o => !v.fe.includes(id(o))); if (novo.length + saiu.length) avisar(`Agente: ${[...novo.map(o => `${o.lado > 0 ? 'comprou' : 'vendeu'} ${MERCADOS[o.k].nome}`), ...saiu.map(o => `saiu de ${MERCADOS[o.k].nome} (${reais(o.resultado)})`)].slice(0, 4).join(', ')}`); if (!novo.length && !saiu.length) { } else { T.vistos = { ab, fe }; salvar(); } }
-    else { T.vistos = { ab, fe }; salvar(); } }
-  if (aba === 'inicio') return por('#cartaoAgente', `<div class="ult"><span>${T ? 'Trabalhando' : 'Agente desligado'}<br><span class="s">${c ? `${c.abertas.length} posições abertas, ${c.ops.length} encerradas` : T ? 'Atualizando…' : '15 ferramentas votam antes de cada entrada.'}</span></span><b class="${c ? cor(+res.toFixed(2)) : ''}">${c ? reais(res) : '›'}</b></div>`);
+  const linha = p => { const t = est.robos[p], q = t && contaAg(p), y = q && q.saldo + q.aberto - t.capital; return `<button class="rob" data-perfil="${p}" aria-pressed="${p === est.perfil}"><span><b>${PERFIS[p].nome}</b><br><span class="s">${!t ? 'Desligado' : !q ? 'Atualizando…' : `${q.abertas.length} abertas, ${q.ops.length} encerradas`}</span></span><b class="${q ? cor(+y.toFixed(2)) : ''}">${q ? reais(y) : '›'}</b></button>`; };
+  if (aba === 'inicio') return por('#cartaoAgente', Object.keys(PERFIS).map(linha).join(''));
+  const P = perfil(), h = hist?.[est.perfil]; $$('#agPerfil button').forEach(b => b.setAttribute('aria-pressed', b.dataset.perfil === est.perfil));
+  por('#agRitmo', `Decide <b>${P.ritmo}</b>, com risco de ${n(P.risco, P.risco === .25 ? 2 : 1)}% por operação.${h ? ` No teste (${h.per[1]}): <b class="${cor(h.teste.retorno_pct)}">${sg(h.teste.retorno_pct, 1)}%</b>, com cerca de ${h.teste.operacoes / h.teste.meses > 90 ? `${n(h.teste.operacoes / h.teste.meses / 30.4)} operações por dia` : `${n(h.teste.operacoes / h.teste.meses)} operações por mês`}.` : ''}`);
   $('#agNovo').hidden = !!T; $('#agRel').hidden = !T;
   if (!T) {
-    $$('#agNovo .opG button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === opAg.risco)); const h = hist?.[opAg.risco];
-    if (h) por('#agHist', `<div class="aviso">⚠ <b>No teste, este agente ficou no zero a zero.</b> De 2024 a dez/2026, com risco de ${n(opAg.risco, opAg.risco % 1 ? 1 : 0)}%: ${sg(h.teste.retorno_pct, 1)}%, e chegou a cair ${n(h.teste.queda_max_pct)}% no caminho. Use para aprender.</div>${curva(h.teste.curva.map(x => x[1] / 10), CAPITAL)}<div class="kp">${kp('2019 a 2023', sg(h.ajuste.retorno_pct, 1) + '%')}${kp('2024 a dez/2026', sg(h.teste.retorno_pct, 1) + '%', '', cor(h.teste.retorno_pct))}${kp('Acertos', n(h.teste.acerto_pct) + '%')}${kp('Duração média', n(h.teste.dias) + ' dias')}</div>`);
-    const q = contaAgente({ inicio: Math.floor(Date.now() / DIA) * DIA - 90 * DIA, capital: opAg.cap, risco: opAg.risco }); if (!q) return por('#agPrevia', `<div class="s">${AG.erro ? 'Não consegui ler os preços. Tente de novo em instantes.' : 'Calculando os últimos 90 dias…'}</div>`);
-    const x = q.saldo + q.aberto - opAg.cap; return por('#agPrevia', `<div class="s">Se estivesse ligado há 90 dias</div><div class="gde ${cor(+x.toFixed(2))}">${reais(x)}</div><div class="s">${sg(100 * x / opAg.cap)}%, com ${q.ops.length} operações encerradas e ${q.abertas.length} abertas. Custos incluídos. 90 dias é pouco: o histórico acima pesa mais.</div>`);
+    if (h) por('#agHist', `<div class="aviso">⚠ ${h.teste.retorno_pct > 1 ? '<b>Ganhou pouco no teste, e isso não garante nada.</b>' : h.teste.retorno_pct > -1 ? '<b>Ficou no zero a zero no teste.</b>' : '<b>Perdeu dinheiro no teste.</b>'} De ${h.per[1]}: ${sg(h.teste.retorno_pct, 1)}%, e chegou a cair ${n(h.teste.queda_max_pct)}% no caminho. Use para aprender.</div>${curva(h.teste.curva.map(x => x[1] / 10), CAPITAL)}<div class="kp">${kp(h.per[0], sg(h.ajuste.retorno_pct, 1) + '%')}${kp(h.per[1], sg(h.teste.retorno_pct, 1) + '%', '', cor(h.teste.retorno_pct))}${kp('Acertos', n(h.teste.acerto_pct) + '%')}${kp('Duração média', h.teste.horas > 48 ? n(h.teste.horas / 24) + ' dias' : n(h.teste.horas, 1) + ' h')}</div>`);
+    const q = contaAgente({ inicio: inicioPrevia(est.perfil), capital: opAg.cap, risco: P.risco }, est.perfil); if (!q) return por('#agPrevia', `<div class="s">${AG.erro ? 'Não consegui ler os preços. Tente de novo em instantes.' : 'Calculando…'}</div>`);
+    const x = q.saldo + q.aberto - opAg.cap; return por('#agPrevia', `<div class="s">Se estivesse ligado há ${P.previa} dias</div><div class="gde ${cor(+x.toFixed(2))}">${reais(x)}</div><div class="s">${sg(100 * x / opAg.cap)}%, com ${q.ops.length} operações encerradas e ${q.abertas.length} abertas. Custos incluídos. É pouco tempo: o histórico acima pesa mais.</div>`);
   }
   if (!c) return por('#agTela', `<p class="s">${AG.erro ? 'Sem conexão com os preços. Tente de novo em instantes.' : 'Atualizando…'}</p>`);
-  const t = totais(c.ops), e = estatisticas(c.ops, T.capital), N = c.abertas.length, risco = c.abertas.reduce((a, o) => a + Math.max(0, o.lado * ((D[o.k].preco || o.entrada) - o.stopAgora)) * o.qtd * o.fx, 0), compra = c.abertas.filter(o => o.lado > 0).length, prox = Math.ceil(Date.now() / DIA) * DIA;
-  const ev = (infos.agenda || []).filter(x => x.impacto === 'alto' && x.t > Date.now() && x.t < Date.now() + 2 * DIA)[0], pronto = AGENTE.filter(k => !c.abertas.some(o => o.k === k) && Math.abs(c.analise[k].nota) >= REGRA.ent && (c.analise[k].nota > 0 || !CRIPTOS.has(k)));
-  por('#agVotos', `<h3>Como ele lê cada mercado</h3><p class="s">15 ferramentas votam uma vez por dia. Ele entra com 60% de convicção e sai quando ela cai abaixo de 20%. Toque para ver os votos.</p>${[...AGENTE].sort((a, b) => Math.abs(c.analise[b].nota) - Math.abs(c.analise[a].nota)).map(k => { const x = c.analise[k], [a, b] = placar(x.votos); return `<details class="vt"><summary><span><b>${MERCADOS[k].nome}</b><br><span class="s">${a} compra · ${b} venda</span></span><b class="${cor(x.nota)}">${x.nota > 0 ? '▲' : x.nota < 0 ? '▼' : '◆'} ${n(Math.abs(100 * x.nota))}%</b></summary><p class="s">${leituraDe(k, x)}</p>${VOTOS.map((t, q) => `<div class="it"><span>${t}</span><span class="${cor(x.votos[q])}">${x.votos[q] > 0 ? '▲ Compra' : x.votos[q] < 0 ? '▼ Venda' : '◆ Neutro'}</span></div>`).join('')}</details>`; }).join('')}`);
+  const t = totais(c.ops), e = estatisticas(c.ops, T.capital), N = c.abertas.length, risco = c.abertas.reduce((a, o) => a + Math.max(0, o.lado * ((D[o.k].preco || o.entrada) - o.stopAgora)) * o.qtd * o.fx, 0), compra = c.abertas.filter(o => o.lado > 0).length, prox = proxDecisao();
+  const ev = (infos.agenda || []).filter(x => x.impacto === 'alto' && x.t > Date.now() && x.t < Date.now() + 2 * DIA)[0], pronto = AGENTE.filter(k => !c.abertas.some(o => o.k === k) && Math.abs(c.analise[k].nota) >= P.ent && !vendaVetada(k, c.analise[k]));
+  por('#agVotos', `<h3>Como ele lê cada mercado</h3><p class="s">15 ferramentas votam ${P.ritmo}. Ele entra com ${n(100 * P.ent)}% de convicção e sai ${P.sai ? `quando ela cai abaixo de ${n(100 * P.sai)}%` : 'quando a maioria vira para o outro lado'}. Toque para ver os votos.</p>${[...AGENTE].sort((a, b) => Math.abs(c.analise[b].nota) - Math.abs(c.analise[a].nota)).map(k => { const x = c.analise[k], [a, b] = placar(x.votos); return `<details class="vt"><summary><span><b>${MERCADOS[k].nome}</b><br><span class="s">${a} compra · ${b} venda</span></span><b class="${cor(x.nota)}">${x.nota > 0 ? '▲' : x.nota < 0 ? '▼' : '◆'} ${n(Math.abs(100 * x.nota))}%</b></summary><p class="s">${leituraDe(k, x)}</p>${nomesVotos(P.un).map((t, q) => `<div class="it"><span>${t}</span><span class="${cor(x.votos[q])}">${x.votos[q] > 0 ? '▲ Compra' : x.votos[q] < 0 ? '▼ Venda' : '◆ Neutro'}</span></div>`).join('')}</details>`; }).join('')}`);
   const diario = [...c.ops, ...c.abertas].flatMap(o => { const M = MERCADOS[o.k], z = [{ t: o.t, x: `<b>${o.lado > 0 ? '▲ Comprei' : '▼ Vendi'} ${M.nome}</b> a ${n(o.entrada, M.casas)}: ${motivoEntrada(o)}. Arrisquei ${n(o.risco, 2)}% do saldo, com stop em ${n(o.stop, M.casas)}.` }]; if (o.fim) z.push({ t: o.fim, x: `<b>■ Saí de ${M.nome}</b> a ${n(o.saida, M.casas)}: ${o.motivo === 'stop' ? 'bateu no stop' : o.motivo === 'virada' ? 'as ferramentas perderam a convicção' : 'o preço voltou até a saída móvel'}. <span class="${cor(o.resultado)}">${reais(o.resultado)}</span>` }); return z; })
     .concat(c.recusas.map(o => ({ t: o.t, x: `<b>◆ Não entrei em ${MERCADOS[o.k].nome}</b> (${o.lado > 0 ? 'compra' : 'venda'}): ${o.porque}.` }))).sort((a, b) => b.t - a.t).slice(0, 30);
-  por('#agTela', `<div class="s">Trabalhando desde ${hora(T.inicio)} · risco de ${n(T.risco, T.risco % 1 ? 1 : 0)}% por operação</div><div class="gde ${cor(+res.toFixed(2))}" style="margin-top:8px">${reais(res)}</div><div class="s">${sg(100 * res / T.capital)}% · saldo ${reais(c.saldo + c.aberto, false)}, começou com ${reais(T.capital, false)}</div>
+  por('#agTela', `<div class="s">Trabalhando desde ${hora(T.inicio)} · risco de ${n(T.risco, T.risco === .25 ? 2 : T.risco % 1 ? 1 : 0)}% por operação</div><div class="gde ${cor(+res.toFixed(2))}" style="margin-top:8px">${reais(res)}</div><div class="s">${sg(100 * res / T.capital)}% · saldo ${reais(c.saldo + c.aberto, false)}, começou com ${reais(T.capital, false)}</div>
   <div class="soma"><div><span>Total ganho</span><b class="up">${reais(t.g)}</b></div><div><span>Total perdido</span><b class="down">${reais(t.p)}</b></div><div><span>Em aberto</span><b class="${cor(+c.aberto.toFixed(2))}">${reais(c.aberto)}</b></div></div>
   <h3>Plano de hoje</h3><p class="txt">${N ? `Estou com ${N} ${N > 1 ? 'posições' : 'posição'}: ${compra} de compra e ${N - compra} de venda. Se todos os stops forem atingidos agora, devolvo ${reais(risco, false)}.` : 'Estou sem posição. Só entro quando a maioria das ferramentas concorda.'} Próxima decisão: ${hora(prox)}.${ev ? ` Atenção: ${esc(ev.nome)} em ${hora(ev.t)}, o preço pode dar saltos.` : ''}${infos.sentimento ? ` Humor das criptomoedas: ${n(infos.sentimento.valor)} de 100 (${infos.sentimento.valor < 45 ? 'medo' : infos.sentimento.valor > 55 ? 'ganância' : 'neutro'}). Notícias e humor são só aviso: não entram na votação.` : ''}</p>
-  ${pronto.length ? `<h3>Prontos para entrar</h3>${pronto.map(k => `<div class="it"><span>${c.analise[k].nota > 0 ? '▲ Comprar' : '▼ Vender'} ${MERCADOS[k].nome}<br><span class="s">Convicção de ${n(Math.abs(100 * c.analise[k].nota))}%. Entra às ${hora(prox).slice(-5)} se ela continuar em 60% ou mais.</span></span></div>`).join('')}` : ''}
-  ${N ? `<h3>Posições</h3>${c.abertas.map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} · ${MERCADOS[o.k].nome}<br><span class="s">Entrou a ${n(o.entrada, MERCADOS[o.k].casas)}, ${hora(o.t).slice(0, 5)}<br>Sai se chegar a ${n(o.stopAgora, MERCADOS[o.k].casas)}</span></span><b class="${cor(o.resultado)}">${reais(o.resultado)}</b></div>`).join('')}` : ''}
-  <h3>Diário de decisões</h3>${diario.length ? diario.map(x => `<div class="it"><span>${x.x}<br><span class="s">${hora(x.t)}</span></span></div>`).join('') : '<p class="s">Ainda não houve decisão. A primeira é na próxima virada do dia, às 21h de Brasília.</p>'}
+  ${pronto.length ? `<h3>Prontos para entrar</h3>${pronto.map(k => `<div class="it"><span>${c.analise[k].nota > 0 ? '▲ Comprar' : '▼ Vender'} ${MERCADOS[k].nome}<br><span class="s">Convicção de ${n(Math.abs(100 * c.analise[k].nota))}%. Entra às ${hora(prox).slice(-5)} se ela continuar em ${n(100 * P.ent)}% ou mais.</span></span></div>`).join('')}` : ''}
+  ${N ? `<h3>Posições</h3><p class="s">Para copiar à mão, use só as marcadas como "acabou de entrar", com o mesmo stop. Treine em conta demo.</p>${[...c.abertas].sort((a, b) => b.t - a.t).map(o => `<div class="it"><span>${o.lado > 0 ? '▲ Compra' : '▼ Venda'} · ${MERCADOS[o.k].nome}${recente(o) ? ' <b class="nov">acabou de entrar</b>' : ''}<br><span class="s">Entrou a ${n(o.entrada, MERCADOS[o.k].casas)}, ${hora(o.t)}<br>Stop agora em ${n(o.stopAgora, MERCADOS[o.k].casas)}</span></span><b class="${cor(o.resultado)}">${reais(o.resultado)}</b></div>`).join('')}` : ''}
+  <h3>Diário de decisões</h3>${diario.length ? diario.map(x => `<div class="it"><span>${x.x}<br><span class="s">${hora(x.t)}</span></span></div>`).join('') : `<p class="s">Ainda não houve decisão. A primeira pode sair às ${hora(prox).slice(-5)}.</p>`}
   ${e.n ? `<h3>Desempenho</h3><div class="kp">${kp('Operações', e.n)}${kp('Acertos', n(e.acerto) + '%')}${kp('Maior queda', n(c.queda, 1) + '%')}</div>${curva([T.capital, ...c.ops.map(o => o.saldo)], T.capital)}${porMercado(c.ops)}` : ''}`);
 }
 let previaT;
@@ -594,11 +610,11 @@ $('nav').onclick = e => { const b = e.target.closest('button'); if (b) irPara(b.
 $('#sMer').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; trocar(b.dataset.k); irPara('mercado'); };
 $('#iNome').oninput = e => { est.nome = e.target.value.trim(); salvar(); telaInicio(); };
 $('#segOp').onclick = e => { const a = e.target.dataset.ab; if (a) irPara(a); };
-$('#cartaoAuto').onclick = () => irPara('auto'); $('#cartaoAgente').onclick = () => irPara('agente');
-$('#agNovo').onclick = e => { const v = e.target.closest('.opG') && e.target.dataset.v; if (v) { opAg.risco = +v; telaAgente(); } };
+$('#cartaoAuto').onclick = () => irPara('auto'); $('#cartaoAgente').onclick = e => { const b = e.target.closest('[data-perfil]'); if (b) { escolherPerfil(b.dataset.perfil); irPara('agente'); } };
+$('#agPerfil').onclick = e => { const p = e.target.dataset.perfil; if (p) escolherPerfil(p); };
 $('#gCap').onchange = e => { opAg.cap = +e.target.value; telaAgente(); };
-$('#agLigar').onclick = () => { est.agente = { inicio: Date.now(), capital: opAg.cap, risco: opAg.risco, fx: {} }; AG.lido = 0; salvar(); telaAgente(); scrollTo(0, 0); avisar('Agente ligado, com dinheiro fictício'); };
-$('#agParar').onclick = e => { const b = e.target; if (!b._c) { b._c = 1; b.textContent = 'Toque de novo: apaga o histórico dele'; setTimeout(() => { b._c = 0; b.textContent = 'Desligar o agente'; }, 5000); return; } b._c = 0; b.textContent = 'Desligar o agente'; est.agente = null; salvar(); telaAgente(); scrollTo(0, 0); };
+$('#agLigar').onclick = () => { est.agente = est.robos[est.perfil] = novoRobo(est.perfil, Date.now(), opAg.cap); AG.lido = 0; salvar(); telaAgente(); scrollTo(0, 0); avisar(`Robô ${perfil().nome} ligado, com dinheiro fictício`); };
+$('#agParar').onclick = e => { const b = e.target; if (!b._c) { b._c = 1; b.textContent = 'Toque de novo: apaga o histórico dele'; setTimeout(() => { b._c = 0; b.textContent = 'Desligar este robô'; }, 5000); return; } b._c = 0; b.textContent = 'Desligar este robô'; est.agente = null; delete est.robos[est.perfil]; salvar(); telaAgente(); scrollTo(0, 0); };
 $('#autoNovo').onclick = e => { const g = e.target.closest('.opA'), v = e.target.dataset.v; if (g && v) { opAuto[g.dataset.k] = isNaN(v) ? v : +v; telaPrevia(); } };
 $('#autoNovo').onchange = e => { if (e.target.id === 'aCap') opAuto.cap = +e.target.value; if (e.target.id === 'aQuais') opAuto.quais = e.target.value; telaPrevia(); };
 $('#autoIr').onclick = () => { const t = Date.now(); if (modoAuto() === 'rapido') { est.auto = testeRapido(t, { fim: t + opAuto.dias * DIA, capital: opAuto.cap, mercados: QUAIS[opAuto.quais][1].filter(k => COM_5M.includes(k)) }); antesAuto = null; salvar(); lerRapido(); telaAuto(); scrollTo(0, 0); return avisar('Teste rápido ligado, com dinheiro fictício'); }
@@ -613,12 +629,12 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e;
 $('#instalar').onclick = async () => { if (!instalar) return; instalar.prompt(); await instalar.userChoice; instalar = null; $('#instalar').hidden = true; $('#instTexto').hidden = false; };
 addEventListener('appinstalled', () => { $('#sInst').hidden = true; });
 if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('#sInst').hidden = true;
-document.addEventListener('visibilitychange', () => { if (document.hidden) return salvar(); for (const k in D) D[k].sinc = false; lerRapido(); todos(); lerInfos(); conectar(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return salvar(); for (const k in D) D[k].sinc = false; lerRapido(); lerRobos(); todos(); lerInfos(); conectar(); });
 
 (async () => {
-  est = carregar(); salvar(); $('#voltaTudo').hidden = !localStorage.getItem(ANTES); if (zerou) avisar('Agente novo ligado. Agora só ele opera, com dinheiro fictício.'); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
+  est = carregar(); salvar(); $('#voltaTudo').hidden = !localStorage.getItem(ANTES); if (zerou) avisar('Três robôs ligados: Moderado, Menos moderado e Agressivo. Dinheiro fictício.'); $('#iNome').value = est.nome || ''; telaInicio(); telaAvisos(); escolher('#modo button', 'v', est.modo || 'auto'); criarGrafico();
   opcoes();
-  setInterval(() => { if (!document.hidden) { lerRapido(); if (est.agente) lerDiarias(); } }, 15000); if (est.agente) lerDiarias();
+  setInterval(() => { if (!document.hidden) { lerRapido(); lerRobos(); } }, 15000); AG = AGS[est.perfil]; lerRobos();
   [bt, cal, rk, ad, hist, rapHist] = await Promise.all(['backtest', 'calibragem', 'ranking', 'adaptativo', 'profissional', 'rapido'].map(f => fetch(f + '.json').then(r => r.json()).catch(() => ({}))));
   lerInfos(); telaSino(); await cotacoes(); conectar(); todos();
   setInterval(() => { if (document.hidden) return; for (const k in D) if (!MERCADOS[k].par ? Date.now() - D[k].lidos > 120000 : !lendo && (Date.now() - wsOk > 20000 || !D[k].A || D[k].erro)) ciclo(k); telaTopo(); for (const k in D) { vencer(k); vigiar(k); } telaAuto(); if (document.body.dataset.aba === 'agente') telaAgente(); if (D[at].ent) telaIndicacao(); salvar(); }, 15000);
